@@ -55,6 +55,10 @@ function fbm3D(x, y, z, octaves = 4) {
   return value;
 }
 
+export function getEarthElevation(nx, ny, nz) {
+  return fbm3D(nx * 2.1 + 3.4, ny * 2.1 - 1.2, nz * 2.1 + 5.7, 5);
+}
+
 /**
  * Generates a stylized equirectangular Earth texture with lush meadows,
  * gentle hills, beaches, and deep oceans — seamless across the sphere.
@@ -81,7 +85,7 @@ export function createStylizedEarthTexture(width = 1024, height = 512) {
       const ny = cosPhi;
       const nz = sinPhi * Math.sin(theta);
 
-      const elevation = fbm3D(nx * 2.1 + 3.4, ny * 2.1 - 1.2, nz * 2.1 + 5.7, 5);
+      const elevation = getEarthElevation(nx, ny, nz);
       const detail = fbm3D(nx * 6.5, ny * 6.5, nz * 6.5, 3);
 
       let r, g, b;

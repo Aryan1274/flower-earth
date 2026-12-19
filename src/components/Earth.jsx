@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
 import { createStylizedEarthTexture } from '../utils/earthTexture';
+import FlowerField from './FlowerField';
 
 export default function Earth({ cameraState, onEarthClick }) {
   const earthGroupRef = useRef(null);
@@ -65,6 +66,9 @@ export default function Earth({ cameraState, onEarthClick }) {
           metalness={0.05}
         />
       </mesh>
+
+      {/* Procedural 3D Mixed Flowers scattered across the globe */}
+      <FlowerField />
 
       {/* Soft Inner Rim Atmosphere */}
       <mesh scale={1.03} raycast={() => null}>
