@@ -89,6 +89,11 @@ export default function Earth({
     }
   };
 
+  const showAtmosphere =
+    cameraState === CAMERA_STATES.SPACE ||
+    cameraState === CAMERA_STATES.ORBIT ||
+    cameraState === CAMERA_STATES.SPACE_BOUQUET;
+
   return (
     <group ref={earthGroupRef}>
       {/* Stylized Earth Sphere with gentle rolling hills */}
@@ -119,71 +124,75 @@ export default function Earth({
         onSelectFlower={onSelectFlower}
       />
 
-      {/* Soft Inner Rim Atmosphere */}
-      <mesh scale={1.03} raycast={() => null}>
-        <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
-        <shaderMaterial
-          transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          uniforms={atmosphereUniforms}
-          vertexShader={`
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
+      {/* Soft Inner Rim Atmosphere (Space/Orbit only, hidden when landed) */}
+      {showAtmosphere && (
+        <mesh scale={1.03} raycast={() => null}>
+          <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+          <shaderMaterial
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            uniforms={atmosphereUniforms}
+            vertexShader={`
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
 
-            void main() {
-              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-              vNormal = normalize(normalMatrix * normal);
-              vViewDir = normalize(-mvPosition.xyz);
-              gl_Position = projectionMatrix * mvPosition;
-            }
-          `}
-          fragmentShader={`
-            uniform vec3 uColor;
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
+              void main() {
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vNormal = normalize(normalMatrix * normal);
+                vViewDir = normalize(-mvPosition.xyz);
+                gl_Position = projectionMatrix * mvPosition;
+              }
+            `}
+            fragmentShader={`
+              uniform vec3 uColor;
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
 
-            void main() {
-              float fresnel = pow(1.0 - max(0.0, dot(vNormal, vViewDir)), 3.2);
-              gl_FragColor = vec4(uColor, fresnel * 0.45);
-            }
-          `}
-        />
-      </mesh>
+              void main() {
+                float fresnel = pow(1.0 - max(0.0, dot(vNormal, vViewDir)), 3.2);
+                gl_FragColor = vec4(uColor, fresnel * 0.45);
+              }
+            `}
+          />
+        </mesh>
+      )}
 
-      {/* Outer Glowing Atmosphere Halo */}
-      <mesh scale={1.16} raycast={() => null}>
-        <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
-        <shaderMaterial
-          side={THREE.BackSide}
-          transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          uniforms={atmosphereUniforms}
-          vertexShader={`
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
+      {/* Outer Glowing Atmosphere Halo (Space/Orbit only, hidden when landed) */}
+      {showAtmosphere && (
+        <mesh scale={1.16} raycast={() => null}>
+          <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+          <shaderMaterial
+            side={THREE.BackSide}
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            uniforms={atmosphereUniforms}
+            vertexShader={`
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
 
-            void main() {
-              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-              vNormal = normalize(normalMatrix * normal);
-              vViewDir = normalize(-mvPosition.xyz);
-              gl_Position = projectionMatrix * mvPosition;
-            }
-          `}
-          fragmentShader={`
-            uniform vec3 uColor;
-            uniform float uIntensity;
-            varying vec3 vNormal;
-            varying vec3 vViewDir;
+              void main() {
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vNormal = normalize(normalMatrix * normal);
+                vViewDir = normalize(-mvPosition.xyz);
+                gl_Position = projectionMatrix * mvPosition;
+              }
+            `}
+            fragmentShader={`
+              uniform vec3 uColor;
+              uniform float uIntensity;
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
 
-            void main() {
-              float glow = pow(max(0.0, 0.72 - dot(vNormal, vViewDir)), 2.8) * uIntensity;
-              gl_FragColor = vec4(uColor, glow * 0.75);
-            }
-          `}
-        />
-      </mesh>
+              void main() {
+                float glow = pow(max(0.0, 0.72 - dot(vNormal, vViewDir)), 2.8) * uIntensity;
+                gl_FragColor = vec4(uColor, glow * 0.75);
+              }
+            `}
+          />
+        </mesh>
+      )}
     </group>
   );
 }

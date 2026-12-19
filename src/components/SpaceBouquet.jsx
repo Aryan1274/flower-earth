@@ -1,29 +1,17 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import atlasMeta from '../data/gardenAtlas.json';
 
-// Positioned to the right of Earth so Earth sits on the left and GitHub flowers + Message sit on the right
+// Left: Earth at (0,0,0); Right: GitHub repo flowers above the bottom-right Message card
 export const BOUQUET_CAMERA_POS = new THREE.Vector3(24, 5, 76);
 export const BOUQUET_CAMERA_TARGET = new THREE.Vector3(21, 1.5, 0);
-export const BOUQUET_CLUSTER_POS = new THREE.Vector3(38, 6.5, 18);
+export const BOUQUET_CLUSTER_POS = new THREE.Vector3(38, 10.5, 24);
 
 function easeOutBack(t) {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
-function createCrossPlane() {
-  const p1 = new THREE.PlaneGeometry(1, 1, 1, 2);
-  p1.translate(0, 0.5, 0);
-  const p2 = new THREE.PlaneGeometry(1, 1, 1, 2);
-  p2.translate(0, 0.5, 0);
-  p2.rotateY(Math.PI * 0.45);
-  const merged = mergeGeometries([p1.toNonIndexed(), p2.toNonIndexed()], false);
-  merged.computeVertexNormals();
-  return merged;
 }
 
 /**
@@ -36,7 +24,6 @@ export default function SpaceBouquet({ active, bouquetKey }) {
   const elapsedRef = useRef(0);
 
   const texture = useLoader(THREE.TextureLoader, '/garden/atlas.webp');
-  const geometry = useMemo(() => createCrossPlane(), []);
 
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -46,36 +33,32 @@ export default function SpaceBouquet({ active, bouquetKey }) {
     texture.needsUpdate = true;
   }, [texture]);
 
-  // Arrange all 17 GitHub repo flower/leaf varieties in a lush floating arrangement on the right
+  // Arrange all 17 GitHub repo flower/leaf varieties in a large, clear floating grid on the right
   const slots = useMemo(() => {
     const sprites = atlasMeta.sprites;
     const W = atlasMeta.width;
     const H = atlasMeta.height;
-    const count = sprites.length;
-    const up = new THREE.Vector3(0, 1, 0);
 
     return sprites.map((sp, i) => {
       const cols = 6;
       const col = i % cols;
       const row = Math.floor(i / cols);
 
-      // Gentle arc arrangement above the right-side message box
-      const tx = (col - (cols - 1) * 0.5) * 3.1 + ((row % 2) * 0.8 - 0.4);
-      const ty = (1 - row) * 2.9 + Math.cos((col - 2.5) * 0.4) * 1.1;
-      const tz = Math.sin(i * 1.1) * 2.2;
+      // Wide, non-overlapping showcase grid above the right-side message card
+      const tx = (col - (cols - 1) * 0.5) * 4.4 + ((row % 2) * 0.9 - 0.45);
+      const ty = (1 - row) * 4.3 + Math.cos((col - 2.5) * 0.35) * 0.8;
+      const tz = (row - 1) * 1.2 + Math.sin(i * 1.1) * 1.0;
 
       const targetPos = new THREE.Vector3(tx, ty, tz);
-      const startPos = new THREE.Vector3(-28, -6 + (i % 4) * 2.5, -14);
+      const startPos = new THREE.Vector3(-32, -8 + (i % 4) * 3.0, -16);
 
       const tilt = new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(0, 0, 1),
-        Math.sin(i * 1.7) * 0.18
+        Math.sin(i * 1.7) * 0.14
       );
-      const spin = new THREE.Quaternion().setFromAxisAngle(up, i * 0.45);
-      const quat = tilt.multiply(spin);
 
       const aspect = sp.w / sp.h;
-      const hScale = sp.kind === 'head' ? 3.2 : 4.2;
+      const hScale = sp.kind === 'head' ? 4.4 : 5.6;
 
       const u0 = sp.x / W;
       const uW = sp.w / W;
@@ -85,21 +68,34 @@ export default function SpaceBouquet({ active, bouquetKey }) {
       return {
         targetPos,
         startPos,
-        quat,
-        scale: new THREE.Vector3(hScale * aspect, hScale, hScale * aspect),
+        quat: tilt,
+        scale: new THREE.Vector3(hScale * aspect, hScale, 1),
         uvRect: [u0, v0, uW, vH],
-        delay: i * 0.11, // Staggered 1-by-1 pop-in
+        delay: i * 0.1,
       };
     });
   }, []);
 
+  // Attach aUvRect directly onto geometry so it is always ready even before active=true
+  const geometry = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(1, 1, 1, 1);
+    const rects = new Float32Array(slots.length * 4);
+    slots.forEach((s, i) => {
+      rects[i * 4] = s.uvRect[0];
+      rects[i * 4 + 1] = s.uvRect[1];
+      rects[i * 4 + 2] = s.uvRect[2];
+      rects[i * 4 + 3] = s.uvRect[3];
+    });
+    geo.setAttribute('aUvRect', new THREE.InstancedBufferAttribute(rects, 4));
+    return geo;
+  }, [slots]);
+
   const material = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshBasicMaterial({
       map: texture,
-      alphaTest: 0.35,
-      roughness: 0.45,
-      metalness: 0.02,
+      alphaTest: 0.3,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
 
     mat.onBeforeCompile = (shader) => {
@@ -114,36 +110,14 @@ export default function SpaceBouquet({ active, bouquetKey }) {
           #endif
           `
         );
-
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `
-        #include <emissivemap_fragment>
-        // Keep full original photographic colors glowing softly in space
-        totalEmissiveRadiance += diffuseColor.rgb * 0.42;
-        `
-      );
     };
-    mat.customProgramCacheKey = () => 'space-github-flowers-v2';
+    mat.customProgramCacheKey = () => 'space-github-flowers-v3';
     return mat;
   }, [texture]);
 
   useEffect(() => {
     elapsedRef.current = 0;
   }, [active, bouquetKey]);
-
-  useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    const rects = new Float32Array(slots.length * 4);
-    slots.forEach((s, i) => {
-      rects[i * 4] = s.uvRect[0];
-      rects[i * 4 + 1] = s.uvRect[1];
-      rects[i * 4 + 2] = s.uvRect[2];
-      rects[i * 4 + 3] = s.uvRect[3];
-    });
-    geometry.setAttribute('aUvRect', new THREE.InstancedBufferAttribute(rects, 4));
-  }, [slots, geometry]);
 
   useEffect(() => {
     return () => {
@@ -170,7 +144,7 @@ export default function SpaceBouquet({ active, bouquetKey }) {
       BOUQUET_CLUSTER_POS.y + Math.sin(elapsed * 1.3) * 0.35;
 
     const { pos, scale, mat } = scratch;
-    const flyDuration = 0.75;
+    const flyDuration = 0.72;
 
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
@@ -208,7 +182,6 @@ export default function SpaceBouquet({ active, bouquetKey }) {
         BOUQUET_CLUSTER_POS.z,
       ]}
     >
-      <pointLight color="#fff7ed" intensity={2.2} distance={35} decay={1.5} />
       <instancedMesh
         ref={meshRef}
         args={[geometry, material, slots.length]}
