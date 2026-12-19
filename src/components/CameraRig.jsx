@@ -34,6 +34,7 @@ export default function CameraRig({
   const playerNormalRef = useRef(new THREE.Vector3(0, 0, 1));
   const playerForwardRef = useRef(new THREE.Vector3(0, 1, 0));
   const pitchRef = useRef(0.05);
+  const butterflyPitchRef = useRef(-0.14);
 
   // Input state refs for 60 FPS loop
   const keysRef = useRef({});
@@ -78,13 +79,16 @@ export default function CameraRig({
     };
   }, []);
 
-  // Pointer drag-to-look in GROUND_WALK mode (desktop mouse + mobile touch)
+  // Pointer drag-to-look in GROUND_WALK and BUTTERFLY_FLY modes (desktop mouse + mobile touch)
   useEffect(() => {
     const dom = gl.domElement;
     if (!dom) return;
 
     const onPointerDown = (e) => {
-      if (cameraState !== CAMERA_STATES.GROUND_WALK || isTransitioning) return;
+      const canLook =
+        cameraState === CAMERA_STATES.GROUND_WALK ||
+        cameraState === CAMERA_STATES.BUTTERFLY_FLY;
+      if (!canLook || isTransitioning) return;
       dragRef.current = {
         active: true,
         pointerId: e.pointerId,
@@ -94,8 +98,11 @@ export default function CameraRig({
     };
 
     const onPointerMove = (e) => {
+      const canLook =
+        cameraState === CAMERA_STATES.GROUND_WALK ||
+        cameraState === CAMERA_STATES.BUTTERFLY_FLY;
       if (
-        cameraState !== CAMERA_STATES.GROUND_WALK ||
+        !canLook ||
         isTransitioning ||
         !dragRef.current.active ||
         dragRef.current.pointerId !== e.pointerId
@@ -109,6 +116,23 @@ export default function CameraRig({
       dragRef.current.lastY = e.clientY;
 
       const sensitivity = e.pointerType === 'touch' ? 0.0045 : 0.0032;
+
+      if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
+        const pov = povStateRef?.current;
+        if (!pov) return;
+        scratch.current.quat.setFromAxisAngle(pov.normal, -dx * sensitivity);
+        pov.forward.applyQuaternion(scratch.current.quat);
+        pov.forward
+          .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
+          .normalize();
+        butterflyPitchRef.current = THREE.MathUtils.clamp(
+          butterflyPitchRef.current - dy * sensitivity,
+          -0.65,
+          0.45
+        );
+        return;
+      }
+
       const normal = playerNormalRef.current;
       const forward = playerForwardRef.current;
 
@@ -235,6 +259,7 @@ export default function CameraRig({
           }
         },
         onComplete: () => {
+          butterflyPitchRef.current = -0.14;
           onTransitionComplete?.();
         },
       });
@@ -389,6 +414,7 @@ export default function CameraRig({
           camera.lookAt(curTarget);
         },
         onComplete: () => {
+          butterflyPitchRef.current = -0.14;
           onTransitionComplete?.();
         },
       });
@@ -452,19 +478,67 @@ export default function CameraRig({
     if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
       const pov = povStateRef?.current;
       if (!pov) return;
-      const t = clock.getElapsedTime();
-      const flutterBob = Math.sin(t * 5.2) * 0.014;
 
+      const keys = keysRef.current;
+      let throttleInput = 0;
+      let steerInput = 0;
+
+      if (keys.KeyW || keys.ArrowUp) throttleInput += 1;
+      if (keys.KeyS || keys.ArrowDown) throttleInput -= 1;
+      if (keys.KeyD || keys.ArrowRight) steerInput += 1;
+      if (keys.KeyA || keys.ArrowLeft) steerInput -= 1;
+
+      if (joystickRef?.current) {
+        steerInput += joystickRef.current.x;
+        throttleInput += joystickRef.current.y;
+      }
+
+      const dt = Math.min(delta, 0.05);
+      const { right, rotAxis, quat, lookDir, lookTarget } = scratch.current;
+
+      // Steer butterfly left/right around local surface normal
+      if (Math.abs(steerInput) > 0.01) {
+        const turnSpeed = 1.9;
+        quat.setFromAxisAngle(pov.normal, -steerInput * turnSpeed * dt);
+        pov.forward.applyQuaternion(quat);
+        pov.forward
+          .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
+          .normalize();
+      }
+
+      // Cruise forward continuously above the flower canopy; W/S adjusts speed
+      const baseSpeed = 0.72;
+      const speed = THREE.MathUtils.clamp(
+        baseSpeed + throttleInput * 0.62,
+        0.18,
+        1.55
+      );
+      const angle = (speed * dt) / EARTH_RADIUS;
+
+      rotAxis.crossVectors(pov.normal, pov.forward).normalize();
+      quat.setFromAxisAngle(rotAxis, angle);
+
+      pov.normal.applyQuaternion(quat).normalize();
+      pov.forward.applyQuaternion(quat);
+      pov.forward
+        .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
+        .normalize();
+
+      const t = clock.getElapsedTime();
+      const butterflyAltitude = 0.36 + Math.sin(t * 3.2) * 0.035;
+      pov.position.copy(pov.normal).multiplyScalar(EARTH_RADIUS + butterflyAltitude);
+
+      const flutterBob = Math.sin(t * 5.2) * 0.014;
       camera.position
         .copy(pov.position)
         .addScaledVector(pov.normal, 0.07 + flutterBob);
       camera.up.copy(pov.normal);
 
-      scratch.current.lookTarget
-        .copy(camera.position)
-        .add(pov.forward)
-        .addScaledVector(pov.normal, -0.14);
-      camera.lookAt(scratch.current.lookTarget);
+      right.crossVectors(pov.forward, pov.normal).normalize();
+      quat.setFromAxisAngle(right, butterflyPitchRef.current);
+      lookDir.copy(pov.forward).applyQuaternion(quat);
+      lookTarget.copy(camera.position).add(lookDir);
+      camera.lookAt(lookTarget);
       return;
     }
 

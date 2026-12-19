@@ -38,7 +38,12 @@ function createButterflyWingGeometry() {
   return geo;
 }
 
-export default function Butterflies({ povStateRef, gatherTarget }) {
+export default function Butterflies({
+  povStateRef,
+  gatherTarget,
+  isButterflyPOV,
+  isTransitioning,
+}) {
   const meshRef = useRef(null);
   const timeUniform = useMemo(() => ({ value: 0 }), []);
   const wingGeo = useMemo(() => createButterflyWingGeometry(), []);
@@ -157,8 +162,12 @@ export default function Butterflies({ povStateRef, gatherTarget }) {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
 
-      // Gather butterflies 1..5 around the friend's special flower when active
-      if (gatherTarget && i >= 1 && i <= 5) {
+      // In active Butterfly POV, CameraRig steers Butterfly #0 directly
+      if (i === 0 && isButterflyPOV && !isTransitioning && povStateRef?.current) {
+        b.normal.copy(povStateRef.current.normal);
+        b.forward.copy(povStateRef.current.forward);
+        pos.copy(povStateRef.current.position);
+      } else if (gatherTarget && i >= 1 && i <= 5) {
         const gNormal = gatherTarget.normal;
         const upRef = Math.abs(gNormal.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
         const t1 = new THREE.Vector3().crossVectors(upRef, gNormal).normalize();
@@ -208,8 +217,12 @@ export default function Butterflies({ povStateRef, gatherTarget }) {
       basis.compose(pos, quat, scaleVec);
       mesh.setMatrixAt(i, basis);
 
-      // Expose Butterfly #0 as the POV butterfly for CameraRig
-      if (i === 0 && povStateRef?.current) {
+      // Expose Butterfly #0 as the POV butterfly when not user-steered
+      if (
+        i === 0 &&
+        (!isButterflyPOV || isTransitioning) &&
+        povStateRef?.current
+      ) {
         povStateRef.current.normal.copy(b.normal);
         povStateRef.current.forward.copy(b.forward);
         povStateRef.current.position.copy(pos);

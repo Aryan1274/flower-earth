@@ -220,8 +220,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Virtual Joystick (GROUND_WALK on touch devices) */}
-      {isGroundWalk && !isTransitioning && isTouchDevice && (
+      {/* Mobile Virtual Joystick (GROUND_WALK & BUTTERFLY_FLY on touch devices) */}
+      {(isGroundWalk || isButterflyFly) && !isTransitioning && isTouchDevice && (
         <MobileJoystick joystickRef={joystickRef} />
       )}
 
@@ -273,7 +273,9 @@ export default function App() {
       {isButterflyFly && !isTransitioning && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
           <div className="rounded-full border border-cyan-300/20 bg-slate-950/55 px-4 py-1.5 text-xs tracking-wide text-cyan-100/90 backdrop-blur-md">
-            Gliding above the flower canopy · Butterfly POV
+            {isTouchDevice
+              ? 'Joystick to steer & speed · Drag screen to turn & look'
+              : 'A/D or Drag to steer · W/S to adjust speed · Butterfly POV'}
           </div>
         </div>
       )}
