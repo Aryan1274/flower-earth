@@ -1,0 +1,136 @@
+import { useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
+import { createStylizedEarthTexture } from '../utils/earthTexture';
+
+export default function Earth({ cameraState, onEarthClick }) {
+  const earthGroupRef = useRef(null);
+  const [hovered, setHovered] = useState(false);
+
+  const earthTexture = useMemo(() => createStylizedEarthTexture(1024, 512), []);
+
+  const atmosphereUniforms = useMemo(
+    () => ({
+      uColor: { value: new THREE.Color('#56c8ff') },
+      uIntensity: { value: 0.95 },
+    }),
+    []
+  );
+
+  useFrame((_, delta) => {
+    if (!earthGroupRef.current) return;
+    // Rotate Earth gently in SPACE mode; keep steady in ORBIT for easier exploration
+    if (cameraState === CAMERA_STATES.SPACE) {
+      earthGroupRef.current.rotation.y += delta * 0.14;
+    }
+  });
+
+  const handlePointerOver = (e) => {
+    if (cameraState === CAMERA_STATES.SPACE) {
+      e.stopPropagation();
+      setHovered(true);
+      document.body.style.cursor = 'pointer';
+    }
+  };
+
+  const handlePointerOut = () => {
+    if (hovered) {
+      setHovered(false);
+      document.body.style.cursor = 'auto';
+    }
+  };
+
+  const handleClick = (e) => {
+    if (cameraState === CAMERA_STATES.SPACE) {
+      e.stopPropagation();
+      setHovered(false);
+      document.body.style.cursor = 'auto';
+      onEarthClick?.();
+    }
+  };
+
+  return (
+    <group ref={earthGroupRef}>
+      {/* Stylized Earth Sphere */}
+      <mesh
+        onClick={handleClick}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+      >
+        <sphereGeometry args={[EARTH_RADIUS, 96, 96]} />
+        <meshStandardMaterial
+          map={earthTexture}
+          roughness={0.78}
+          metalness={0.05}
+        />
+      </mesh>
+
+      {/* Soft Inner Rim Atmosphere */}
+      <mesh scale={1.03} raycast={() => null}>
+        <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+        <shaderMaterial
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          uniforms={atmosphereUniforms}
+          vertexShader={`
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+
+            void main() {
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              vNormal = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPosition.xyz);
+              gl_Position = projectionMatrix * mvPosition;
+            }
+          `}
+          fragmentShader={`
+            uniform vec3 uColor;
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+
+            void main() {
+              float fresnel = pow(1.0 - max(0.0, dot(vNormal, vViewDir)), 3.2);
+              gl_FragColor = vec4(uColor, fresnel * 0.45);
+            }
+          `}
+        />
+      </mesh>
+
+      {/* Outer Glowing Atmosphere Halo */}
+      <mesh scale={1.16} raycast={() => null}>
+        <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+        <shaderMaterial
+          side={THREE.BackSide}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          uniforms={atmosphereUniforms}
+          vertexShader={`
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+
+            void main() {
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              vNormal = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPosition.xyz);
+              gl_Position = projectionMatrix * mvPosition;
+            }
+          `}
+          fragmentShader={`
+            uniform vec3 uColor;
+            uniform float uIntensity;
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+
+            void main() {
+              float glow = pow(max(0.0, 0.72 - dot(vNormal, vViewDir)), 2.8) * uIntensity;
+              gl_FragColor = vec4(uColor, glow * 0.75);
+            }
+          `}
+        />
+      </mesh>
+    </group>
+  );
+}
