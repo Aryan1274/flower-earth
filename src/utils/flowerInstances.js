@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { FLOWERS_DATA } from '../data/flowersData';
+import { FRIENDS_DATA } from '../data/friendsData';
 import { EARTH_RADIUS } from './constants';
 import { getArchetypeTileUV } from './flowerAtlas';
 
 const CANDIDATE_COUNT = 52000;
 const MIN_ANGULAR_DIST = 0.019; // Dense meadow carpet across R=11 globe (~36,000 flowers)
+const FRIEND_CLEARING_COS = Math.cos(0.052); // ~0.57 units grassy clearing around dedicated flowers
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -17,9 +19,24 @@ function mulberry32(seed) {
   };
 }
 
+// Well-separated deterministic unit normals for dedicated friend flowers
+const FRIEND_ANCHOR_DIRS = [
+  new THREE.Vector3(0.45, 0.35, 0.82).normalize(),
+  new THREE.Vector3(-0.62, 0.28, 0.73).normalize(),
+  new THREE.Vector3(0.72, -0.32, -0.61).normalize(),
+  new THREE.Vector3(-0.38, 0.68, -0.62).normalize(),
+  new THREE.Vector3(0.18, -0.75, 0.63).normalize(),
+  new THREE.Vector3(-0.78, -0.22, -0.58).normalize(),
+];
+
+export function getFriendClearingNormals() {
+  const flowerFriends = FRIENDS_DATA.filter((f) => f.type !== 'bouquet');
+  return flowerFriends.map((_, i) => FRIEND_ANCHOR_DIRS[i % FRIEND_ANCHOR_DIRS.length]);
+}
+
 /**
- * Generates ~30,000 dense, Poisson-spaced, naturally mixed flower instances
- * across all 100 PDF varieties for a single-draw-call InstancedMesh.
+ * Generates ~36,000 dense, Poisson-spaced, naturally mixed flower instances
+ * across all 100 PDF varieties, with grassy clearings around dedicated friend flowers.
  */
 export function generateMixedFlowerInstances() {
   const rand = mulberry32(42026);
@@ -29,14 +46,60 @@ export function generateMixedFlowerInstances() {
 
   const instances = [];
   const byFlowerId = Object.fromEntries(FLOWERS_DATA.map((f) => [f.id, []]));
+  const byFriendName = {};
 
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const up = new THREE.Vector3(0, 1, 0);
   const normal = new THREE.Vector3();
   const spinQuat = new THREE.Quaternion();
   const alignQuat = new THREE.Quaternion();
   const scaleVec = new THREE.Vector3();
   const posVec = new THREE.Vector3();
+
+  // 1. Place each regular friend's dedicated flower in its own grassy clearing first
+  const flowerFriends = FRIENDS_DATA.filter((f) => f.type !== 'bouquet');
+  const clearingNormals = [];
+
+  flowerFriends.forEach((friend, idx) => {
+    const flowerMeta =
+      FLOWERS_DATA.find(
+        (fl) => fl.name.toLowerCase() === friend.flower.trim().toLowerCase()
+      ) || FLOWERS_DATA[0];
+
+    const dir = FRIEND_ANCHOR_DIRS[idx % FRIEND_ANCHOR_DIRS.length].clone();
+    clearingNormals.push(dir);
+
+    posVec.copy(dir).multiplyScalar(EARTH_RADIUS - 0.012);
+    alignQuat.setFromUnitVectors(up, dir);
+    spinQuat.setFromAxisAngle(up, idx * 1.1);
+    alignQuat.multiply(spinQuat);
+
+    // Slightly prouder scale so the dedicated flower stands clearly in the clearing
+    const s = 1.25 * (flowerMeta.scale || 1.0);
+    scaleVec.set(s, s * 1.12, s);
+
+    const matrix = new THREE.Matrix4().compose(posVec, alignQuat, scaleVec);
+    const tileUV = getArchetypeTileUV(flowerMeta.archetype);
+    const index = instances.length;
+
+    instances.push({
+      matrix,
+      flowerId: flowerMeta.id,
+      color: new THREE.Color(flowerMeta.color),
+      tileUV,
+    });
+
+    byFlowerId[flowerMeta.id].push({ index, matrix });
+    byFriendName[friend.name.toLowerCase()] = {
+      index,
+      matrix,
+      flowerMeta,
+      normal: dir,
+      pos: posVec.clone(),
+    };
+  });
+
+  // 2. Scatter all 100 flower varieties densely everywhere else (thinning near friend clearings)
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
   for (let i = 0; i < CANDIDATE_COUNT; i++) {
     const y = 1 - ((i + rand() * 0.9) / CANDIDATE_COUNT) * 2;
@@ -46,6 +109,18 @@ export function generateMixedFlowerInstances() {
     const nx = Math.cos(theta) * radiusAtY;
     const ny = y;
     const nz = Math.sin(theta) * radiusAtY;
+
+    // Keep grassy clearings around dedicated friend flowers (leave ~15% sparse flowers at edge)
+    let inClearing = false;
+    for (let c = 0; c < clearingNormals.length; c++) {
+      const cn = clearingNormals[c];
+      const dot = nx * cn.x + ny * cn.y + nz * cn.z;
+      if (dot > FRIEND_CLEARING_COS) {
+        inClearing = true;
+        break;
+      }
+    }
+    if (inClearing && rand() < 0.88) continue;
 
     const gx = Math.floor(nx / cellSize);
     const gy = Math.floor(ny / cellSize);
@@ -77,7 +152,6 @@ export function generateMixedFlowerInstances() {
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push([nx, ny, nz]);
 
-    // Natural mixed variety selection across all 100 PDF flowers
     const mixWave =
       Math.sin(nx * 14.0 + nz * 11.0) * 0.5 +
       Math.cos(ny * 17.0 - nx * 9.0) * 0.5;
@@ -93,7 +167,6 @@ export function generateMixedFlowerInstances() {
     spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
     alignQuat.multiply(spinQuat);
 
-    // Multi-height blooms (0.75x to 1.48x) for lush layered depth
     const s = (0.75 + rand() * 0.62) * (variety.scale || 1.0);
     scaleVec.set(s, s * (0.9 + rand() * 0.25), s);
 
@@ -114,5 +187,5 @@ export function generateMixedFlowerInstances() {
     });
   }
 
-  return { instances, byFlowerId };
+  return { instances, byFlowerId, byFriendName };
 }

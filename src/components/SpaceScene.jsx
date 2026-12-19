@@ -5,6 +5,7 @@ import { CAMERA_STATES, SPACE_CAMERA_POS } from '../utils/constants';
 import Starfield from './Starfield';
 import Earth from './Earth';
 import Butterflies from './Butterflies';
+import SpaceBouquet from './SpaceBouquet';
 import CameraRig from './CameraRig';
 
 export default function SpaceScene({
@@ -15,6 +16,7 @@ export default function SpaceScene({
   selectedFlower,
   gatherTarget,
   flyTarget,
+  bouquetKey,
   onEarthClick,
   onSelectFlower,
   onClearSelection,
@@ -61,6 +63,10 @@ export default function SpaceScene({
         gatherTarget={gatherTarget}
         isButterflyPOV={cameraState === CAMERA_STATES.BUTTERFLY_FLY}
         isTransitioning={isTransitioning}
+      />
+      <SpaceBouquet
+        active={cameraState === CAMERA_STATES.SPACE_BOUQUET}
+        bouquetKey={bouquetKey}
       />
       <CameraRig
         cameraState={cameraState}

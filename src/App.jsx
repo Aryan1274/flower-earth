@@ -28,6 +28,7 @@ export default function App() {
   const [activeFriend, setActiveFriend] = useState(null);
   const [gatherTarget, setGatherTarget] = useState(null);
   const [flyTarget, setFlyTarget] = useState(null);
+  const [bouquetKey, setBouquetKey] = useState(0);
   const [searchNotFound, setSearchNotFound] = useState(false);
 
   const joystickRef = useRef({ x: 0, y: 0 });
@@ -54,7 +55,13 @@ export default function App() {
   }, [cameraState, isTransitioning]);
 
   const handleBackToOrbit = useCallback(() => {
-    if (cameraState !== CAMERA_STATES.GROUND_WALK || isTransitioning) return;
+    if (
+      (cameraState !== CAMERA_STATES.GROUND_WALK &&
+        cameraState !== CAMERA_STATES.SPACE_BOUQUET) ||
+      isTransitioning
+    ) {
+      return;
+    }
     joystickRef.current = { x: 0, y: 0 };
     setSelectedFlower(null);
     setActiveFriend(null);
@@ -101,32 +108,40 @@ export default function App() {
 
       // 1. Check Friends Dedication first (case-insensitive, hidden from autocomplete)
       const friendMatch = FRIENDS_DATA.find(
-        (f) => f.name.trim().toLowerCase() === q
+        (f) =>
+          f.name.trim().toLowerCase() === q ||
+          (f.aliases && f.aliases.includes(q))
       );
 
       if (friendMatch) {
-        const flowerMeta = FLOWERS_DATA.find(
-          (fl) => fl.name.toLowerCase() === friendMatch.flower.trim().toLowerCase()
-        );
-        const list = flowerMeta ? flowerData.byFlowerId[flowerMeta.id] : null;
-        if (flowerMeta && list && list.length > 0) {
-          const pick = list[hashNameToIndex(friendMatch.name.toLowerCase(), list.length)];
-          const pos = new THREE.Vector3();
-          pick.matrix.decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
-          const normal = pos.clone().normalize();
+        if (friendMatch.type === 'bouquet') {
+          setSearchNotFound(false);
+          setSelectedFlower(null);
+          setGatherTarget(null);
+          setActiveFriend(friendMatch);
+          setBouquetKey((k) => k + 1);
+          setIsTransitioning(true);
+          setCameraState(CAMERA_STATES.SPACE_BOUQUET);
+          return;
+        }
 
+        const spot = flowerData.byFriendName[friendMatch.name.toLowerCase()];
+        if (spot) {
           setSearchNotFound(false);
           setActiveFriend(friendMatch);
           setSelectedFlower({
-            ...flowerMeta,
-            archetype: pick.archetype,
-            instanceId: pick.index,
+            ...spot.flowerMeta,
+            instanceId: spot.index,
             isFriendSpecial: true,
           });
-          setGatherTarget({ position: pos, normal });
+          setGatherTarget({ position: spot.pos, normal: spot.normal });
           setIsTransitioning(true);
           setCameraState(CAMERA_STATES.GROUND_WALK);
-          setFlyTarget({ normal, flowerPos: pos, key: Date.now() });
+          setFlyTarget({
+            normal: spot.normal,
+            flowerPos: spot.pos,
+            key: Date.now(),
+          });
           return;
         }
       }
@@ -178,6 +193,7 @@ export default function App() {
 
   const isGroundWalk = cameraState === CAMERA_STATES.GROUND_WALK;
   const isButterflyFly = cameraState === CAMERA_STATES.BUTTERFLY_FLY;
+  const isSpaceBouquet = cameraState === CAMERA_STATES.SPACE_BOUQUET;
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#03050c]">
@@ -189,6 +205,7 @@ export default function App() {
         selectedFlower={selectedFlower}
         gatherTarget={gatherTarget}
         flyTarget={flyTarget}
+        bouquetKey={bouquetKey}
         onEarthClick={handleEarthClick}
         onSelectFlower={handleSelectFlower}
         onClearSelection={handleClearSelection}
@@ -202,10 +219,10 @@ export default function App() {
       {/* Screen-edge subtle glowing wing-flaps in Butterfly POV */}
       <ButterflyOverlay active={isButterflyFly && !isTransitioning} />
 
-      {/* Top-Left Controls (GROUND_WALK & BUTTERFLY_FLY) */}
-      {(isGroundWalk || isButterflyFly) && !isTransitioning && (
+      {/* Top-Left Controls (GROUND_WALK, BUTTERFLY_FLY & SPACE_BOUQUET) */}
+      {(isGroundWalk || isButterflyFly || isSpaceBouquet) && !isTransitioning && (
         <div className="fixed top-5 left-5 z-30 flex flex-wrap items-center gap-2.5">
-          {isGroundWalk && (
+          {(isGroundWalk || isSpaceBouquet) && (
             <button
               type="button"
               onClick={handleBackToOrbit}
@@ -216,16 +233,18 @@ export default function App() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleToggleButterflyPOV}
-            className="flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/65 px-4 py-2 text-xs font-medium tracking-wide text-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.2)] backdrop-blur-md transition hover:border-cyan-300/65 hover:bg-slate-900/80 active:scale-95 cursor-pointer"
-          >
-            <span aria-hidden="true">🦋</span>
-            <span>
-              {isButterflyFly ? 'Switch to Walk POV' : 'Switch to Butterfly POV'}
-            </span>
-          </button>
+          {!isSpaceBouquet && (
+            <button
+              type="button"
+              onClick={handleToggleButterflyPOV}
+              className="flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/65 px-4 py-2 text-xs font-medium tracking-wide text-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.2)] backdrop-blur-md transition hover:border-cyan-300/65 hover:bg-slate-900/80 active:scale-95 cursor-pointer"
+            >
+              <span aria-hidden="true">🦋</span>
+              <span>
+                {isButterflyFly ? 'Switch to Walk POV' : 'Switch to Butterfly POV'}
+              </span>
+            </button>
+          )}
         </div>
       )}
 

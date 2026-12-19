@@ -16,6 +16,7 @@ import {
   ORBIT_MIN_DISTANCE,
   SPACE_CAMERA_POS,
 } from '../utils/constants';
+import { BOUQUET_ORIGIN } from './SpaceBouquet';
 
 export default function CameraRig({
   cameraState,
@@ -465,6 +466,85 @@ export default function CameraRig({
           playerNormalRef.current.copy(landNormal);
           playerForwardRef.current.copy(landForward);
           pitchRef.current = 0.04;
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+
+    // 6. ANY STATE -> SPACE_BOUQUET (zoom out to view 100-flower space bouquet)
+    if (cameraState === CAMERA_STATES.SPACE_BOUQUET) {
+      const startPos = camera.position.clone();
+      const startUp = camera.up.clone().normalize();
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const startTarget = startPos.clone().add(camDir.multiplyScalar(4));
+
+      const endPos = new THREE.Vector3(0, 2.35, 27.8);
+      const endUp = new THREE.Vector3(0, 1, 0);
+      const endTarget = BOUQUET_ORIGIN.clone();
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.65,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          curPos.lerpVectors(startPos, endPos, t);
+          curUp.copy(startUp).lerp(endUp, t).normalize();
+          curTarget.lerpVectors(startTarget, endTarget, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          camera.up.set(0, 1, 0);
+          camera.lookAt(BOUQUET_ORIGIN);
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+
+    // 7. SPACE_BOUQUET -> ORBIT (return to Earth orbit)
+    if (
+      prevState === CAMERA_STATES.SPACE_BOUQUET &&
+      cameraState === CAMERA_STATES.ORBIT
+    ) {
+      const startPos = camera.position.clone();
+      const startTarget = BOUQUET_ORIGIN.clone();
+      const endPos = new THREE.Vector3(...ORBIT_CAMERA_POS);
+      const endTarget = new THREE.Vector3(0, 0, 0);
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.5,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          curPos.lerpVectors(startPos, endPos, t);
+          curTarget.lerpVectors(startTarget, endTarget, t);
+          camera.position.copy(curPos);
+          camera.up.set(0, 1, 0);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          camera.up.set(0, 1, 0);
+          camera.lookAt(0, 0, 0);
+          if (controlsRef.current) {
+            controlsRef.current.target.set(0, 0, 0);
+            controlsRef.current.update();
+          }
           onTransitionComplete?.();
         },
       });

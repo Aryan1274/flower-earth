@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import atlasMeta from '../data/gardenAtlas.json';
 import { EARTH_RADIUS } from '../utils/constants';
+import { getFriendClearingNormals } from '../utils/flowerInstances';
 
 const SPRITE_COUNT = 14000;
+const CLEARING_COS = Math.cos(0.052);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -62,6 +64,7 @@ export default function GardenSprites() {
     const alignQuat = new THREE.Quaternion();
     const spinQuat = new THREE.Quaternion();
     const scaleVec = new THREE.Vector3();
+    const clearings = getFriendClearingNormals();
 
     for (let i = 0; i < SPRITE_COUNT; i++) {
       const y = 1 - ((i + rand() * 0.92) / SPRITE_COUNT) * 2;
@@ -71,6 +74,24 @@ export default function GardenSprites() {
       const nx = Math.cos(theta) * rAtY;
       const ny = y;
       const nz = Math.sin(theta) * rAtY;
+
+      // Keep clearings around dedicated friend flowers open
+      let skip = false;
+      for (let c = 0; c < clearings.length; c++) {
+        const cn = clearings[c];
+        if (nx * cn.x + ny * cn.y + nz * cn.z > CLEARING_COS) {
+          skip = true;
+          break;
+        }
+      }
+      if (skip) {
+        rects[i * 4] = 0;
+        rects[i * 4 + 1] = 0;
+        rects[i * 4 + 2] = 0;
+        rects[i * 4 + 3] = 0;
+        mats.push(new THREE.Matrix4().makeScale(0, 0, 0));
+        continue;
+      }
 
       normal.set(nx, ny, nz).normalize();
       pos.copy(normal).multiplyScalar(EARTH_RADIUS - 0.015);
