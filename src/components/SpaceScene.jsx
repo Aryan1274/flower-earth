@@ -8,7 +8,10 @@ export default function SpaceScene({
   cameraState,
   isTransitioning,
   joystickRef,
+  selectedFlower,
   onEarthClick,
+  onSelectFlower,
+  onClearSelection,
   onTriggerGroundWalk,
   onTransitionComplete,
 }) {
@@ -22,6 +25,7 @@ export default function SpaceScene({
         far: 300,
       }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
+      onPointerMissed={() => onClearSelection?.()}
     >
       <color attach="background" args={['#03050c']} />
 
@@ -32,7 +36,13 @@ export default function SpaceScene({
       <directionalLight position={[-14, -8, -12]} intensity={0.35} color="#4ea8de" />
 
       <Starfield />
-      <Earth cameraState={cameraState} onEarthClick={onEarthClick} />
+      <Earth
+        cameraState={cameraState}
+        selectedFlower={selectedFlower}
+        onEarthClick={onEarthClick}
+        onSelectFlower={onSelectFlower}
+        onClearSelection={onClearSelection}
+      />
       <CameraRig
         cameraState={cameraState}
         isTransitioning={isTransitioning}

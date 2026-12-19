@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SpaceScene from './components/SpaceScene';
 import MobileJoystick from './components/MobileJoystick';
+import FlowerInfoCard from './components/FlowerInfoCard';
 import { CAMERA_STATES } from './utils/constants';
 
 export default function App() {
   const [cameraState, setCameraState] = useState(CAMERA_STATES.SPACE);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [selectedFlower, setSelectedFlower] = useState(null);
   const joystickRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
@@ -39,13 +41,24 @@ export default function App() {
     setIsTransitioning(false);
   }, []);
 
+  const handleSelectFlower = useCallback((flower) => {
+    setSelectedFlower(flower);
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedFlower(null);
+  }, []);
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#03050c]">
       <SpaceScene
         cameraState={cameraState}
         isTransitioning={isTransitioning}
         joystickRef={joystickRef}
+        selectedFlower={selectedFlower}
         onEarthClick={handleEarthClick}
+        onSelectFlower={handleSelectFlower}
+        onClearSelection={handleClearSelection}
         onTriggerGroundWalk={handleTriggerGroundWalk}
         onTransitionComplete={handleTransitionComplete}
       />
@@ -67,6 +80,9 @@ export default function App() {
         !isTransitioning &&
         isTouchDevice && <MobileJoystick joystickRef={joystickRef} />}
 
+      {/* Selected Flower Glassmorphism Info Card */}
+      <FlowerInfoCard flower={selectedFlower} />
+
       {/* SPACE Mode Hint */}
       {cameraState === CAMERA_STATES.SPACE && !isTransitioning && (
         <div className="pointer-events-none fixed inset-x-0 bottom-10 flex justify-center px-4">
@@ -77,24 +93,28 @@ export default function App() {
       )}
 
       {/* ORBIT Mode Hint */}
-      {cameraState === CAMERA_STATES.ORBIT && !isTransitioning && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-          <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
-            Drag to rotate · Zoom in closely to land on surface
+      {cameraState === CAMERA_STATES.ORBIT &&
+        !isTransitioning &&
+        !selectedFlower && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
+            <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
+              Drag to rotate · Tap any flower · Zoom in closely to land
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* GROUND_WALK Mode Hint */}
-      {cameraState === CAMERA_STATES.GROUND_WALK && !isTransitioning && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-          <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
-            {isTouchDevice
-              ? 'Joystick to walk · Drag screen to look around'
-              : 'WASD / Arrow keys to walk · Drag mouse to look around'}
+      {cameraState === CAMERA_STATES.GROUND_WALK &&
+        !isTransitioning &&
+        !selectedFlower && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
+            <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
+              {isTouchDevice
+                ? 'Joystick to walk · Drag to look · Tap a flower'
+                : 'WASD / Arrows to walk · Drag to look · Click a flower'}
+            </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 }

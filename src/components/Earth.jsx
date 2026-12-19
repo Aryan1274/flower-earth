@@ -5,7 +5,13 @@ import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
 import { createStylizedEarthTexture } from '../utils/earthTexture';
 import FlowerField from './FlowerField';
 
-export default function Earth({ cameraState, onEarthClick }) {
+export default function Earth({
+  cameraState,
+  selectedFlower,
+  onEarthClick,
+  onSelectFlower,
+  onClearSelection,
+}) {
   const earthGroupRef = useRef(null);
   const [hovered, setHovered] = useState(false);
 
@@ -48,6 +54,15 @@ export default function Earth({ cameraState, onEarthClick }) {
       setHovered(false);
       document.body.style.cursor = 'auto';
       onEarthClick?.();
+      return;
+    }
+
+    if (
+      (cameraState === CAMERA_STATES.ORBIT ||
+        cameraState === CAMERA_STATES.GROUND_WALK) &&
+      e.delta <= 6
+    ) {
+      onClearSelection?.();
     }
   };
 
@@ -68,7 +83,11 @@ export default function Earth({ cameraState, onEarthClick }) {
       </mesh>
 
       {/* Procedural 3D Mixed Flowers scattered across the globe */}
-      <FlowerField />
+      <FlowerField
+        cameraState={cameraState}
+        selectedFlower={selectedFlower}
+        onSelectFlower={onSelectFlower}
+      />
 
       {/* Soft Inner Rim Atmosphere */}
       <mesh scale={1.03} raycast={() => null}>
