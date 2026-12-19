@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
-import { createStylizedEarthTexture } from '../utils/earthTexture';
+import { createStylizedEarthTexture, getSurfaceRadius } from '../utils/earthTexture';
 import FlowerField from './FlowerField';
 import GrassField from './GrassField';
 import GardenSprites from './GardenSprites';
@@ -19,6 +19,19 @@ export default function Earth({
   const [hovered, setHovered] = useState(false);
 
   const earthTexture = useMemo(() => createStylizedEarthTexture(1024, 512), []);
+
+  const earthGeometry = useMemo(() => {
+    const geo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 96);
+    const pos = geo.getAttribute('position');
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).normalize();
+      const r = getSurfaceRadius(v.x, v.y, v.z);
+      pos.setXYZ(i, v.x * r, v.y * r, v.z * r);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }, []);
 
   const atmosphereUniforms = useMemo(
     () => ({
@@ -78,13 +91,13 @@ export default function Earth({
 
   return (
     <group ref={earthGroupRef}>
-      {/* Stylized Earth Sphere */}
+      {/* Stylized Earth Sphere with gentle rolling hills */}
       <mesh
+        geometry={earthGeometry}
         onClick={handleClick}
         onPointerOver={handlePointerOver}
         onPointerOut={handlePointerOut}
       >
-        <sphereGeometry args={[EARTH_RADIUS, 96, 96]} />
         <meshStandardMaterial
           map={earthTexture}
           roughness={0.78}

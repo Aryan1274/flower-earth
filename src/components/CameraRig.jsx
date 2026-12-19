@@ -16,7 +16,8 @@ import {
   ORBIT_MIN_DISTANCE,
   SPACE_CAMERA_POS,
 } from '../utils/constants';
-import { BOUQUET_ORIGIN } from './SpaceBouquet';
+import { getSurfaceRadius } from '../utils/earthTexture';
+import { BOUQUET_CAMERA_POS, BOUQUET_CAMERA_TARGET } from './SpaceBouquet';
 
 export default function CameraRig({
   cameraState,
@@ -195,11 +196,12 @@ export default function CameraRig({
 
     const endNormal = flowerNormal
       .clone()
-      .addScaledVector(tangentBack, 0.085)
+      .addScaledVector(tangentBack, 0.055)
       .normalize();
+    const endSurfaceR = getSurfaceRadius(endNormal.x, endNormal.y, endNormal.z);
     const endPos = endNormal
       .clone()
-      .multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      .multiplyScalar(endSurfaceR + GROUND_EYE_HEIGHT);
 
     const endForward = flowerPos.clone().sub(endPos);
     endForward
@@ -275,7 +277,8 @@ export default function CameraRig({
       const startTarget = new THREE.Vector3(0, 0, 0);
 
       const landingNormal = startPos.clone().normalize();
-      const endPos = landingNormal.clone().multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      const landSurfaceR = getSurfaceRadius(landingNormal.x, landingNormal.y, landingNormal.z);
+      const endPos = landingNormal.clone().multiplyScalar(landSurfaceR + GROUND_EYE_HEIGHT);
 
       // Derive tangent forward from camera's current view direction or world up
       const camForward = new THREE.Vector3();
@@ -440,7 +443,8 @@ export default function CameraRig({
         ? pov.forward.clone().addScaledVector(landNormal, -pov.forward.dot(landNormal)).normalize()
         : playerForwardRef.current.clone();
 
-      const endPos = landNormal.clone().multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      const landSurfaceR = getSurfaceRadius(landNormal.x, landNormal.y, landNormal.z);
+      const endPos = landNormal.clone().multiplyScalar(landSurfaceR + GROUND_EYE_HEIGHT);
       const endTarget = endPos.clone().add(landForward);
 
       const anim = { t: 0 };
@@ -472,17 +476,17 @@ export default function CameraRig({
       return () => tween.kill();
     }
 
-    // 6. ANY STATE -> SPACE_BOUQUET (zoom out to view 100-flower space bouquet)
+    // 6. ANY STATE -> SPACE_BOUQUET (Left: Earth, Right: GitHub Repo Flowers + Message)
     if (cameraState === CAMERA_STATES.SPACE_BOUQUET) {
       const startPos = camera.position.clone();
       const startUp = camera.up.clone().normalize();
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
-      const startTarget = startPos.clone().add(camDir.multiplyScalar(4));
+      const startTarget = startPos.clone().add(camDir.multiplyScalar(6));
 
-      const endPos = new THREE.Vector3(0, 2.35, 27.8);
+      const endPos = BOUQUET_CAMERA_POS.clone();
       const endUp = new THREE.Vector3(0, 1, 0);
-      const endTarget = BOUQUET_ORIGIN.clone();
+      const endTarget = BOUQUET_CAMERA_TARGET.clone();
 
       const anim = { t: 0 };
       const curPos = new THREE.Vector3();
@@ -505,7 +509,7 @@ export default function CameraRig({
         },
         onComplete: () => {
           camera.up.set(0, 1, 0);
-          camera.lookAt(BOUQUET_ORIGIN);
+          camera.lookAt(BOUQUET_CAMERA_TARGET);
           onTransitionComplete?.();
         },
       });
@@ -518,7 +522,7 @@ export default function CameraRig({
       cameraState === CAMERA_STATES.ORBIT
     ) {
       const startPos = camera.position.clone();
-      const startTarget = BOUQUET_ORIGIN.clone();
+      const startTarget = BOUQUET_CAMERA_TARGET.clone();
       const endPos = new THREE.Vector3(...ORBIT_CAMERA_POS);
       const endTarget = new THREE.Vector3(0, 0, 0);
 
@@ -606,13 +610,14 @@ export default function CameraRig({
         .normalize();
 
       const t = clock.getElapsedTime();
-      const butterflyAltitude = BUTTERFLY_POV_ALTITUDE + Math.sin(t * 3.2) * 0.045;
-      pov.position.copy(pov.normal).multiplyScalar(EARTH_RADIUS + butterflyAltitude);
+      const butterflyAltitude = BUTTERFLY_POV_ALTITUDE + Math.sin(t * 3.2) * 0.055;
+      const bSurfaceR = getSurfaceRadius(pov.normal.x, pov.normal.y, pov.normal.z);
+      pov.position.copy(pov.normal).multiplyScalar(bSurfaceR + butterflyAltitude);
 
-      const flutterBob = Math.sin(t * 5.2) * 0.018;
+      const flutterBob = Math.sin(t * 5.2) * 0.02;
       camera.position
         .copy(pov.position)
-        .addScaledVector(pov.normal, 0.14 + flutterBob);
+        .addScaledVector(pov.normal, 0.16 + flutterBob);
       camera.up.copy(pov.normal);
 
       right.crossVectors(pov.forward, pov.normal).normalize();
@@ -673,7 +678,8 @@ export default function CameraRig({
         }
       }
 
-      camera.position.copy(normal).multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      const gSurfaceR = getSurfaceRadius(normal.x, normal.y, normal.z);
+      camera.position.copy(normal).multiplyScalar(gSurfaceR + GROUND_EYE_HEIGHT);
       camera.up.copy(normal);
 
       quat.setFromAxisAngle(right, pitchRef.current);

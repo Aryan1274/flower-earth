@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { FLOWERS_DATA } from '../data/flowersData';
 import { FRIENDS_DATA } from '../data/friendsData';
-import { EARTH_RADIUS } from './constants';
+import { getSurfaceRadius } from './earthTexture';
 import { getArchetypeTileUV } from './flowerAtlas';
 
-const CANDIDATE_COUNT = 52000;
-const MIN_ANGULAR_DIST = 0.019; // Dense meadow carpet across R=11 globe (~36,000 flowers)
-const FRIEND_CLEARING_COS = Math.cos(0.052); // ~0.57 units grassy clearing around dedicated flowers
+const CANDIDATE_COUNT = 28000;
+const MIN_ANGULAR_DIST = 0.021; // Balanced, breathable density (~18,000 flowers across R=22)
+const FRIEND_CLEARING_COS = Math.cos(0.055); // ~1.2 units clear grassy radius around dedicated flowers
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -68,13 +68,14 @@ export function generateMixedFlowerInstances() {
     const dir = FRIEND_ANCHOR_DIRS[idx % FRIEND_ANCHOR_DIRS.length].clone();
     clearingNormals.push(dir);
 
-    posVec.copy(dir).multiplyScalar(EARTH_RADIUS - 0.012);
+    const surfaceR = getSurfaceRadius(dir.x, dir.y, dir.z);
+    posVec.copy(dir).multiplyScalar(surfaceR - 0.015);
     alignQuat.setFromUnitVectors(up, dir);
     spinQuat.setFromAxisAngle(up, idx * 1.1);
     alignQuat.multiply(spinQuat);
 
     // Slightly prouder scale so the dedicated flower stands clearly in the clearing
-    const s = 1.25 * (flowerMeta.scale || 1.0);
+    const s = 1.65 * (flowerMeta.scale || 1.0);
     scaleVec.set(s, s * 1.12, s);
 
     const matrix = new THREE.Matrix4().compose(posVec, alignQuat, scaleVec);
@@ -110,7 +111,7 @@ export function generateMixedFlowerInstances() {
     const ny = y;
     const nz = Math.sin(theta) * radiusAtY;
 
-    // Keep grassy clearings around dedicated friend flowers (leave ~15% sparse flowers at edge)
+    // 100% clear grassy space around dedicated friend flowers (zero extra flowers in radius)
     let inClearing = false;
     for (let c = 0; c < clearingNormals.length; c++) {
       const cn = clearingNormals[c];
@@ -120,7 +121,7 @@ export function generateMixedFlowerInstances() {
         break;
       }
     }
-    if (inClearing && rand() < 0.88) continue;
+    if (inClearing) continue;
 
     const gx = Math.floor(nx / cellSize);
     const gy = Math.floor(ny / cellSize);
@@ -161,13 +162,14 @@ export function generateMixedFlowerInstances() {
     const variety = FLOWERS_DATA[varietyIdx];
 
     normal.set(nx, ny, nz).normalize();
-    posVec.copy(normal).multiplyScalar(EARTH_RADIUS - 0.012);
+    const surfaceR = getSurfaceRadius(nx, ny, nz);
+    posVec.copy(normal).multiplyScalar(surfaceR - 0.015);
 
     alignQuat.setFromUnitVectors(up, normal);
     spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
     alignQuat.multiply(spinQuat);
 
-    const s = (0.75 + rand() * 0.62) * (variety.scale || 1.0);
+    const s = (1.05 + rand() * 0.65) * (variety.scale || 1.0);
     scaleVec.set(s, s * (0.9 + rand() * 0.25), s);
 
     const matrix = new THREE.Matrix4().compose(posVec, alignQuat, scaleVec);

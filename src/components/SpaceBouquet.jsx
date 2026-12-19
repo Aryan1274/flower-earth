@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
-import { FLOWERS_DATA } from '../data/flowersData';
-import { getArchetypeTileUV, getFlowerAtlasTexture } from '../utils/flowerAtlas';
-import { createBotanicalCrossGeometry } from '../utils/flowerGenerator';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import atlasMeta from '../data/gardenAtlas.json';
 
-export const BOUQUET_ORIGIN = new THREE.Vector3(0, 1.8, 22);
+// Positioned to the right of Earth so Earth sits on the left and GitHub flowers + Message sit on the right
+export const BOUQUET_CAMERA_POS = new THREE.Vector3(24, 5, 76);
+export const BOUQUET_CAMERA_TARGET = new THREE.Vector3(21, 1.5, 0);
+export const BOUQUET_CLUSTER_POS = new THREE.Vector3(38, 6.5, 18);
 
 function easeOutBack(t) {
   const c1 = 1.70158;
@@ -13,110 +15,118 @@ function easeOutBack(t) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+function createCrossPlane() {
+  const p1 = new THREE.PlaneGeometry(1, 1, 1, 2);
+  p1.translate(0, 0.5, 0);
+  const p2 = new THREE.PlaneGeometry(1, 1, 1, 2);
+  p2.translate(0, 0.5, 0);
+  p2.rotateY(Math.PI * 0.45);
+  const merged = mergeGeometries([p1.toNonIndexed(), p2.toNonIndexed()], false);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
+ * Displays all flower & leaf varieties from the GitHub repo (public/garden/atlas.webp)
+ * in their full original colors, animating in one-by-one above the Message card on the right.
+ */
 export default function SpaceBouquet({ active, bouquetKey }) {
   const groupRef = useRef(null);
   const meshRef = useRef(null);
   const elapsedRef = useRef(0);
 
-  const atlas = useMemo(() => getFlowerAtlasTexture(), []);
-  const geometry = useMemo(() => createBotanicalCrossGeometry(), []);
+  const texture = useLoader(THREE.TextureLoader, '/garden/atlas.webp');
+  const geometry = useMemo(() => createCrossPlane(), []);
 
-  // Build 100 bouquet slots — one for every single variety in FLOWERS_DATA
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+  }, [texture]);
+
+  // Arrange all 17 GitHub repo flower/leaf varieties in a lush floating arrangement on the right
   const slots = useMemo(() => {
-    const count = FLOWERS_DATA.length;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const sprites = atlasMeta.sprites;
+    const W = atlasMeta.width;
+    const H = atlasMeta.height;
+    const count = sprites.length;
     const up = new THREE.Vector3(0, 1, 0);
 
-    return FLOWERS_DATA.map((flower, i) => {
-      // Dome-shaped bouquet arrangement (top hemisphere + slight collar)
-      const t = (i + 0.5) / count;
-      const phi = Math.acos(1 - t * 0.72); // 0 .. ~74 deg cone dome
-      const theta = goldenAngle * i;
+    return sprites.map((sp, i) => {
+      const cols = 6;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
 
-      const normal = new THREE.Vector3(
-        Math.sin(phi) * Math.cos(theta),
-        Math.cos(phi),
-        Math.sin(phi) * Math.sin(theta)
-      ).normalize();
+      // Gentle arc arrangement above the right-side message box
+      const tx = (col - (cols - 1) * 0.5) * 3.1 + ((row % 2) * 0.8 - 0.4);
+      const ty = (1 - row) * 2.9 + Math.cos((col - 2.5) * 0.4) * 1.1;
+      const tz = Math.sin(i * 1.1) * 2.2;
 
-      const radius = 0.88 + (i % 3) * 0.08;
-      const targetPos = normal.clone().multiplyScalar(radius);
-      // Shift dome up slightly so stem base meets ribbon wrap
-      targetPos.y += 0.15;
+      const targetPos = new THREE.Vector3(tx, ty, tz);
+      const startPos = new THREE.Vector3(-28, -6 + (i % 4) * 2.5, -14);
 
-      const alignQuat = new THREE.Quaternion().setFromUnitVectors(up, normal);
-      const spinQuat = new THREE.Quaternion().setFromAxisAngle(up, i * 0.9);
-      alignQuat.multiply(spinQuat);
-
-      // Start position below/behind (flying up from the Flower Earth)
-      const startPos = new THREE.Vector3(
-        Math.cos(theta) * 3.5,
-        -4.5 - (i % 5) * 0.6,
-        -7.0 - (i % 4) * 1.2
+      const tilt = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 0, 1),
+        Math.sin(i * 1.7) * 0.18
       );
+      const spin = new THREE.Quaternion().setFromAxisAngle(up, i * 0.45);
+      const quat = tilt.multiply(spin);
+
+      const aspect = sp.w / sp.h;
+      const hScale = sp.kind === 'head' ? 3.2 : 4.2;
+
+      const u0 = sp.x / W;
+      const uW = sp.w / W;
+      const v0 = 1 - (sp.y + sp.h) / H;
+      const vH = sp.h / H;
 
       return {
-        flower,
         targetPos,
         startPos,
-        quat: alignQuat,
-        scale: (1.25 + (i % 3) * 0.16) * (flower.scale || 1.0),
-        tileUV: getArchetypeTileUV(flower.archetype),
-        color: new THREE.Color(flower.color),
-        delay: i * 0.032, // Staggered 1-by-1 assembly (~3.2s total)
+        quat,
+        scale: new THREE.Vector3(hScale * aspect, hScale, hScale * aspect),
+        uvRect: [u0, v0, uW, vH],
+        delay: i * 0.11, // Staggered 1-by-1 pop-in
       };
     });
   }, []);
 
   const material = useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
-      map: atlas,
-      alphaTest: 0.32,
+      map: texture,
+      alphaTest: 0.35,
       roughness: 0.45,
-      metalness: 0.05,
+      metalness: 0.02,
       side: THREE.DoubleSide,
     });
 
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader =
-        `attribute vec2 aTileOffset;\n` +
-        `attribute vec3 aPetalColor;\n` +
-        `varying vec3 vPetalColor;\n` +
+        `attribute vec4 aUvRect;\n` +
         shader.vertexShader.replace(
           '#include <uv_vertex>',
           `
           #include <uv_vertex>
-          vPetalColor = aPetalColor;
           #ifdef USE_MAP
-            vMapUv = vMapUv + aTileOffset;
+            vMapUv = aUvRect.xy + vMapUv * aUvRect.zw;
           #endif
           `
         );
 
-      shader.fragmentShader =
-        `varying vec3 vPetalColor;\n` +
-        shader.fragmentShader
-          .replace(
-            '#include <map_fragment>',
-            `
-            #include <map_fragment>
-            float maxC = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
-            float minC = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
-            float isPetal = 1.0 - smoothstep(0.06, 0.2, maxC - minC);
-            diffuseColor.rgb *= mix(vec3(1.0), vPetalColor, isPetal);
-            `
-          )
-          .replace(
-            '#include <emissivemap_fragment>',
-            `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance += diffuseColor.rgb * 0.32;
-            `
-          );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        // Keep full original photographic colors glowing softly in space
+        totalEmissiveRadiance += diffuseColor.rgb * 0.42;
+        `
+      );
     };
-    mat.customProgramCacheKey = () => 'space-bouquet-100-v1';
+    mat.customProgramCacheKey = () => 'space-github-flowers-v2';
     return mat;
-  }, [atlas]);
+  }, [texture]);
 
   useEffect(() => {
     elapsedRef.current = 0;
@@ -125,25 +135,14 @@ export default function SpaceBouquet({ active, bouquetKey }) {
   useEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    const tileOffsets = new Float32Array(slots.length * 2);
-    const petalColors = new Float32Array(slots.length * 3);
-
+    const rects = new Float32Array(slots.length * 4);
     slots.forEach((s, i) => {
-      tileOffsets[i * 2] = s.tileUV[0];
-      tileOffsets[i * 2 + 1] = s.tileUV[1];
-      petalColors[i * 3] = s.color.r;
-      petalColors[i * 3 + 1] = s.color.g;
-      petalColors[i * 3 + 2] = s.color.b;
+      rects[i * 4] = s.uvRect[0];
+      rects[i * 4 + 1] = s.uvRect[1];
+      rects[i * 4 + 2] = s.uvRect[2];
+      rects[i * 4 + 3] = s.uvRect[3];
     });
-
-    geometry.setAttribute(
-      'aTileOffset',
-      new THREE.InstancedBufferAttribute(tileOffsets, 2)
-    );
-    geometry.setAttribute(
-      'aPetalColor',
-      new THREE.InstancedBufferAttribute(petalColors, 3)
-    );
+    geometry.setAttribute('aUvRect', new THREE.InstancedBufferAttribute(rects, 4));
   }, [slots, geometry]);
 
   useEffect(() => {
@@ -167,13 +166,11 @@ export default function SpaceBouquet({ active, bouquetKey }) {
     elapsedRef.current += Math.min(delta, 0.05);
     const elapsed = elapsedRef.current;
 
-    // Gentle floating & slow rotation of the assembled bouquet
-    groupRef.current.rotation.y = elapsed * 0.22;
     groupRef.current.position.y =
-      BOUQUET_ORIGIN.y + Math.sin(elapsed * 1.4) * 0.08;
+      BOUQUET_CLUSTER_POS.y + Math.sin(elapsed * 1.3) * 0.35;
 
     const { pos, scale, mat } = scratch;
-    const flyDuration = 0.72;
+    const flyDuration = 0.75;
 
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
@@ -188,13 +185,10 @@ export default function SpaceBouquet({ active, bouquetKey }) {
         const easedScale = easeOutBack(clamped);
 
         pos.lerpVectors(s.startPos, s.targetPos, easedPos);
-        // Subtle spiral arc during flight
         if (clamped < 1) {
-          const arc = Math.sin(clamped * Math.PI) * 0.85;
-          pos.x += Math.cos(i * 1.3 + clamped * 4) * arc;
-          pos.y += arc * 0.4;
+          pos.y += Math.sin(clamped * Math.PI) * 3.0;
         }
-        scale.setScalar(s.scale * easedScale);
+        scale.copy(s.scale).multiplyScalar(easedScale);
         mat.compose(pos, s.quat, scale);
       }
       meshRef.current.setMatrixAt(i, mat);
@@ -206,41 +200,21 @@ export default function SpaceBouquet({ active, bouquetKey }) {
   if (!active) return null;
 
   return (
-    <group ref={groupRef} position={[BOUQUET_ORIGIN.x, BOUQUET_ORIGIN.y, BOUQUET_ORIGIN.z]}>
-      <pointLight color="#fde68a" intensity={2.4} distance={10} decay={2} />
-      <pointLight color="#f472b6" intensity={1.6} distance={8} decay={2} position={[1.5, 1, 1.5]} />
-
+    <group
+      ref={groupRef}
+      position={[
+        BOUQUET_CLUSTER_POS.x,
+        BOUQUET_CLUSTER_POS.y,
+        BOUQUET_CLUSTER_POS.z,
+      ]}
+    >
+      <pointLight color="#fff7ed" intensity={2.2} distance={35} decay={1.5} />
       <instancedMesh
         ref={meshRef}
         args={[geometry, material, slots.length]}
         frustumCulled={false}
         raycast={() => null}
       />
-
-      {/* Glowing Bouquet Ribbon & Stem Wrap Cone */}
-      <mesh position={[0, -0.35, 0]} raycast={() => null}>
-        <coneGeometry args={[0.92, 1.25, 24, 1, true]} />
-        <meshStandardMaterial
-          color="#f472b6"
-          emissive="#be185d"
-          emissiveIntensity={0.45}
-          roughness={0.35}
-          metalness={0.2}
-          transparent
-          opacity={0.82}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh position={[0, -0.22, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-        <torusGeometry args={[0.68, 0.045, 10, 32]} />
-        <meshStandardMaterial
-          color="#fde047"
-          emissive="#f59e0b"
-          emissiveIntensity={0.8}
-          roughness={0.25}
-          metalness={0.5}
-        />
-      </mesh>
     </group>
   );
 }

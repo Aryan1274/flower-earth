@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BUTTERFLY_MIN_ALTITUDE, EARTH_RADIUS } from '../utils/constants';
+import { getSurfaceRadius } from '../utils/earthTexture';
 
 const BUTTERFLY_COUNT = 95;
 const WING_COLORS = ['#67e8f9', '#f472b6', '#c084fc', '#fde047', '#7dd3fc'];
@@ -174,12 +175,13 @@ export default function Butterflies({
         const t2 = new THREE.Vector3().crossVectors(gNormal, t1).normalize();
 
         const orbitAngle = t * 1.45 + (i * Math.PI * 2) / 5;
-        const orbitRadius = 0.42 + (i % 2) * 0.1;
-        const orbitAlt = 0.65 + Math.sin(t * 2.6 + i) * 0.06;
+        const orbitRadius = 0.58 + (i % 2) * 0.14;
+        const orbitAlt = 0.95 + Math.sin(t * 2.6 + i) * 0.08;
+        const gSurfaceR = getSurfaceRadius(gNormal.x, gNormal.y, gNormal.z);
 
         pos
           .copy(gNormal)
-          .multiplyScalar(EARTH_RADIUS + orbitAlt)
+          .multiplyScalar(gSurfaceR + orbitAlt)
           .addScaledVector(t1, Math.cos(orbitAngle) * orbitRadius)
           .addScaledVector(t2, Math.sin(orbitAngle) * orbitRadius);
 
@@ -204,8 +206,9 @@ export default function Butterflies({
         b.forward.applyQuaternion(quat);
         b.forward.addScaledVector(b.normal, -b.forward.dot(b.normal)).normalize();
 
-        const bob = Math.sin(t * 3.2 + b.bobPhase) * 0.035;
-        const r = EARTH_RADIUS + b.altitude + bob;
+        const bob = Math.sin(t * 3.2 + b.bobPhase) * 0.05;
+        const surfaceR = getSurfaceRadius(b.normal.x, b.normal.y, b.normal.z);
+        const r = surfaceR + b.altitude + bob;
         pos.copy(b.normal).multiplyScalar(r);
       }
 

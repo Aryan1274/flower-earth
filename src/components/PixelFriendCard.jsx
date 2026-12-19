@@ -7,11 +7,17 @@ const SPARKLES = [
   { bottom: '-10px', right: '22%', delay: '0.9s', color: '#67e8f9' },
 ];
 
-export default function PixelFriendCard({ friend, flowerColor }) {
+export default function PixelFriendCard({ friend, flowerColor, alignRight = false }) {
   if (!friend) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-8 z-30 flex justify-center px-4">
+    <div
+      className={
+        alignRight
+          ? 'pointer-events-none fixed bottom-10 right-6 z-30 flex justify-end px-2 sm:right-12'
+          : 'pointer-events-none fixed inset-x-0 bottom-8 z-30 flex justify-center px-4'
+      }
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="animate-pixel-float pointer-events-auto relative max-w-md border-4 border-amber-200 bg-[#140e29]/95 px-5 py-4 text-white shadow-[0_0_0_4px_#2e1b5b,0_14px_40px_rgba(0,0,0,0.65)]"

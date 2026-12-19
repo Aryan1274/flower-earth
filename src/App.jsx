@@ -258,6 +258,7 @@ export default function App() {
         <PixelFriendCard
           friend={activeFriend}
           flowerColor={selectedFlower?.color}
+          alignRight={isSpaceBouquet}
         />
       ) : (
         <FlowerInfoCard flower={selectedFlower} />

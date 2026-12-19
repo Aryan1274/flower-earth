@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EARTH_RADIUS } from './constants';
 
 function hash3(x, y, z) {
   const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
@@ -56,6 +57,15 @@ function fbm3D(x, y, z, octaves = 4) {
 
 export function getEarthElevation(nx, ny, nz) {
   return fbm3D(nx * 2.1 + 3.4, ny * 2.1 - 1.2, nz * 2.1 + 5.7, 5);
+}
+
+/**
+ * Returns the displaced radius at unit normal (nx, ny, nz)
+ * for gentle rolling hills and mountain-like meadow slopes.
+ */
+export function getSurfaceRadius(nx, ny, nz) {
+  const elev = getEarthElevation(nx, ny, nz);
+  return EARTH_RADIUS + (elev - 0.48) * 2.4;
 }
 
 /**

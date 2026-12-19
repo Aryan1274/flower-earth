@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { EARTH_RADIUS } from '../utils/constants';
+import { getSurfaceRadius } from '../utils/earthTexture';
 
-const TUFT_COUNT = 60000;
+const TUFT_COUNT = 65000;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -144,14 +144,15 @@ export default function GrassField() {
       const nz = Math.sin(theta) * radiusAtY;
 
       normal.set(nx, ny, nz).normalize();
-      pos.copy(normal).multiplyScalar(EARTH_RADIUS - 0.01);
+      const surfaceR = getSurfaceRadius(nx, ny, nz);
+      pos.copy(normal).multiplyScalar(surfaceR - 0.02);
 
       alignQuat.setFromUnitVectors(up, normal);
       spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
       alignQuat.multiply(spinQuat);
 
-      const widthScale = 0.8 + rand() * 0.65;
-      const heightScale = 0.65 + rand() * 0.85;
+      const widthScale = 1.15 + rand() * 0.85;
+      const heightScale = 0.85 + rand() * 0.8;
       scaleVec.set(widthScale, heightScale, widthScale);
 
       mats.push(new THREE.Matrix4().compose(pos, alignQuat, scaleVec));

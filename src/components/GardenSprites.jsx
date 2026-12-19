@@ -3,11 +3,11 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import atlasMeta from '../data/gardenAtlas.json';
-import { EARTH_RADIUS } from '../utils/constants';
+import { getSurfaceRadius } from '../utils/earthTexture';
 import { getFriendClearingNormals } from '../utils/flowerInstances';
 
-const SPRITE_COUNT = 14000;
-const CLEARING_COS = Math.cos(0.052);
+const SPRITE_COUNT = 8000;
+const CLEARING_COS = Math.cos(0.055);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -94,7 +94,8 @@ export default function GardenSprites() {
       }
 
       normal.set(nx, ny, nz).normalize();
-      pos.copy(normal).multiplyScalar(EARTH_RADIUS - 0.015);
+      const surfaceR = getSurfaceRadius(nx, ny, nz);
+      pos.copy(normal).multiplyScalar(surfaceR - 0.018);
 
       alignQuat.setFromUnitVectors(up, normal);
       spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
@@ -104,8 +105,8 @@ export default function GardenSprites() {
       const aspect = sp.w / sp.h;
       const baseH =
         sp.kind === 'head'
-          ? 0.28 + rand() * 0.16
-          : 0.48 + rand() * 0.34;
+          ? 0.42 + rand() * 0.22
+          : 0.68 + rand() * 0.42;
       scaleVec.set(baseH * aspect, baseH, baseH * aspect);
 
       mats.push(new THREE.Matrix4().compose(pos, alignQuat, scaleVec));
