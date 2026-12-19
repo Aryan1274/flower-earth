@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import gsap from 'gsap';
+import * as THREE from 'three';
 import {
   CAMERA_STATES,
+  EARTH_RADIUS,
+  GROUND_EYE_HEIGHT,
+  GROUND_LAND_THRESHOLD,
+  GROUND_WALK_SPEED,
   ORBIT_CAMERA_POS,
+  ORBIT_DEFAULT_RADIUS,
   ORBIT_MAX_DISTANCE,
   ORBIT_MIN_DISTANCE,
   SPACE_CAMERA_POS,
@@ -13,22 +19,135 @@ import {
 export default function CameraRig({
   cameraState,
   isTransitioning,
+  joystickRef,
+  onTriggerGroundWalk,
   onTransitionComplete,
 }) {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const controlsRef = useRef(null);
   const prevStateRef = useRef(cameraState);
 
+  // Spherical surface walking state (no gimbal lock at poles)
+  const playerNormalRef = useRef(new THREE.Vector3(0, 0, 1));
+  const playerForwardRef = useRef(new THREE.Vector3(0, 1, 0));
+  const pitchRef = useRef(0.05);
+
+  // Input state refs for 60 FPS loop
+  const keysRef = useRef({});
+  const dragRef = useRef({ active: false, pointerId: null, lastX: 0, lastY: 0 });
+
+  // Scratch vectors to avoid per-frame allocations
+  const scratch = useRef({
+    right: new THREE.Vector3(),
+    moveDir: new THREE.Vector3(),
+    rotAxis: new THREE.Vector3(),
+    quat: new THREE.Quaternion(),
+    lookDir: new THREE.Vector3(),
+    lookTarget: new THREE.Vector3(),
+  });
+
   useEffect(() => {
-    // Initial SPACE camera placement
     camera.position.set(...SPACE_CAMERA_POS);
+    camera.up.set(0, 1, 0);
     camera.lookAt(0, 0, 0);
   }, [camera]);
 
+  // Keyboard listeners for WASD / Arrow keys
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.target && e.target.tagName === 'INPUT') return;
+      keysRef.current[e.code] = true;
+    };
+    const onKeyUp = (e) => {
+      keysRef.current[e.code] = false;
+    };
+    const onBlur = () => {
+      keysRef.current = {};
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // Pointer drag-to-look in GROUND_WALK mode (desktop mouse + mobile touch)
+  useEffect(() => {
+    const dom = gl.domElement;
+    if (!dom) return;
+
+    const onPointerDown = (e) => {
+      if (cameraState !== CAMERA_STATES.GROUND_WALK || isTransitioning) return;
+      dragRef.current = {
+        active: true,
+        pointerId: e.pointerId,
+        lastX: e.clientX,
+        lastY: e.clientY,
+      };
+    };
+
+    const onPointerMove = (e) => {
+      if (
+        cameraState !== CAMERA_STATES.GROUND_WALK ||
+        isTransitioning ||
+        !dragRef.current.active ||
+        dragRef.current.pointerId !== e.pointerId
+      ) {
+        return;
+      }
+
+      const dx = e.clientX - dragRef.current.lastX;
+      const dy = e.clientY - dragRef.current.lastY;
+      dragRef.current.lastX = e.clientX;
+      dragRef.current.lastY = e.clientY;
+
+      const sensitivity = e.pointerType === 'touch' ? 0.0045 : 0.0032;
+      const normal = playerNormalRef.current;
+      const forward = playerForwardRef.current;
+
+      // Yaw around local surface normal
+      scratch.current.quat.setFromAxisAngle(normal, -dx * sensitivity);
+      forward.applyQuaternion(scratch.current.quat);
+      forward.addScaledVector(normal, -forward.dot(normal)).normalize();
+
+      // Clamped pitch
+      pitchRef.current = THREE.MathUtils.clamp(
+        pitchRef.current - dy * sensitivity,
+        -1.05,
+        1.05
+      );
+    };
+
+    const onPointerUp = (e) => {
+      if (dragRef.current.pointerId === e.pointerId) {
+        dragRef.current.active = false;
+        dragRef.current.pointerId = null;
+      }
+    };
+
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    return () => {
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [gl, cameraState, isTransitioning]);
+
+  // Camera state transitions with GSAP
   useEffect(() => {
     const prevState = prevStateRef.current;
     prevStateRef.current = cameraState;
 
+    // 1. SPACE -> ORBIT
     if (prevState === CAMERA_STATES.SPACE && cameraState === CAMERA_STATES.ORBIT) {
       const tween = gsap.to(camera.position, {
         x: ORBIT_CAMERA_POS[0],
@@ -37,6 +156,7 @@ export default function CameraRig({
         duration: 2.0,
         ease: 'power3.inOut',
         onUpdate: () => {
+          camera.up.set(0, 1, 0);
           camera.lookAt(0, 0, 0);
           if (controlsRef.current) {
             controlsRef.current.target.set(0, 0, 0);
@@ -47,13 +167,182 @@ export default function CameraRig({
           onTransitionComplete?.();
         },
       });
+      return () => tween.kill();
+    }
 
+    // 2. ORBIT -> GROUND_WALK (smooth landing onto spherical surface)
+    if (prevState === CAMERA_STATES.ORBIT && cameraState === CAMERA_STATES.GROUND_WALK) {
+      const startPos = camera.position.clone();
+      const startUp = camera.up.clone().normalize();
+      const startTarget = new THREE.Vector3(0, 0, 0);
+
+      const landingNormal = startPos.clone().normalize();
+      const endPos = landingNormal.clone().multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+
+      // Derive tangent forward from camera's current view direction or world up
+      const camForward = new THREE.Vector3();
+      camera.getWorldDirection(camForward);
+      const tangentForward = camForward
+        .clone()
+        .addScaledVector(landingNormal, -camForward.dot(landingNormal));
+
+      if (tangentForward.lengthSq() < 0.001) {
+        const fallback = Math.abs(landingNormal.y) < 0.9
+          ? new THREE.Vector3(0, 1, 0)
+          : new THREE.Vector3(0, 0, -1);
+        tangentForward
+          .copy(fallback)
+          .addScaledVector(landingNormal, -fallback.dot(landingNormal));
+      }
+      tangentForward.normalize();
+
+      const endTarget = endPos.clone().add(tangentForward);
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.35,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          curPos.lerpVectors(startPos, endPos, t);
+          curUp.copy(startUp).lerp(landingNormal, t).normalize();
+          curTarget.lerpVectors(startTarget, endTarget, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          playerNormalRef.current.copy(landingNormal);
+          playerForwardRef.current.copy(tangentForward);
+          pitchRef.current = 0.04;
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+
+    // 3. GROUND_WALK -> ORBIT (Back to Orbit zoom out)
+    if (prevState === CAMERA_STATES.GROUND_WALK && cameraState === CAMERA_STATES.ORBIT) {
+      const startPos = camera.position.clone();
+      const startUp = camera.up.clone().normalize();
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const startTarget = startPos.clone().add(camDir);
+
+      const normal = playerNormalRef.current.clone().normalize();
+      const endPos = normal.multiplyScalar(ORBIT_DEFAULT_RADIUS);
+      const endUp = new THREE.Vector3(0, 1, 0);
+      const endTarget = new THREE.Vector3(0, 0, 0);
+
+      // Avoid degenerate up vector near exact poles when returning to Orbit
+      if (Math.abs(endPos.clone().normalize().y) > 0.98) {
+        endPos.z += 1.2;
+        endPos.normalize().multiplyScalar(ORBIT_DEFAULT_RADIUS);
+      }
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.45,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          curPos.lerpVectors(startPos, endPos, t);
+          curUp.copy(startUp).lerp(endUp, t).normalize();
+          curTarget.lerpVectors(startTarget, endTarget, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          camera.up.set(0, 1, 0);
+          camera.lookAt(0, 0, 0);
+          if (controlsRef.current) {
+            controlsRef.current.target.set(0, 0, 0);
+            controlsRef.current.update();
+          }
+          onTransitionComplete?.();
+        },
+      });
       return () => tween.kill();
     }
   }, [cameraState, camera, onTransitionComplete]);
 
-  const orbitEnabled =
-    cameraState === CAMERA_STATES.ORBIT && !isTransitioning;
+  // Frame loop: detect close zoom in ORBIT, or handle spherical walking in GROUND_WALK
+  useFrame((_, delta) => {
+    if (isTransitioning) return;
+
+    if (cameraState === CAMERA_STATES.ORBIT) {
+      if (camera.position.length() <= GROUND_LAND_THRESHOLD) {
+        onTriggerGroundWalk?.();
+      }
+      return;
+    }
+
+    if (cameraState === CAMERA_STATES.GROUND_WALK) {
+      const keys = keysRef.current;
+      let forwardInput = 0;
+      let strafeInput = 0;
+
+      if (keys.KeyW || keys.ArrowUp) forwardInput += 1;
+      if (keys.KeyS || keys.ArrowDown) forwardInput -= 1;
+      if (keys.KeyD || keys.ArrowRight) strafeInput += 1;
+      if (keys.KeyA || keys.ArrowLeft) strafeInput -= 1;
+
+      if (joystickRef?.current) {
+        strafeInput += joystickRef.current.x;
+        forwardInput += joystickRef.current.y;
+      }
+
+      const normal = playerNormalRef.current;
+      const forward = playerForwardRef.current;
+      const { right, moveDir, rotAxis, quat, lookDir, lookTarget } = scratch.current;
+
+      right.crossVectors(forward, normal).normalize();
+
+      if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
+        moveDir
+          .set(0, 0, 0)
+          .addScaledVector(forward, forwardInput)
+          .addScaledVector(right, strafeInput);
+
+        const mag = Math.min(1, moveDir.length());
+        if (mag > 0.01) {
+          moveDir.normalize();
+          const dt = Math.min(delta, 0.05);
+          const angle = (GROUND_WALK_SPEED * mag * dt) / EARTH_RADIUS;
+
+          rotAxis.crossVectors(normal, moveDir).normalize();
+          quat.setFromAxisAngle(rotAxis, angle);
+
+          normal.applyQuaternion(quat).normalize();
+          forward.applyQuaternion(quat);
+          forward.addScaledVector(normal, -forward.dot(normal)).normalize();
+          right.crossVectors(forward, normal).normalize();
+        }
+      }
+
+      camera.position.copy(normal).multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      camera.up.copy(normal);
+
+      quat.setFromAxisAngle(right, pitchRef.current);
+      lookDir.copy(forward).applyQuaternion(quat);
+      lookTarget.copy(camera.position).add(lookDir);
+      camera.lookAt(lookTarget);
+    }
+  });
+
+  const orbitEnabled = cameraState === CAMERA_STATES.ORBIT && !isTransitioning;
 
   return (
     <OrbitControls

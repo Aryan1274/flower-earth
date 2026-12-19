@@ -7,7 +7,9 @@ import CameraRig from './CameraRig';
 export default function SpaceScene({
   cameraState,
   isTransitioning,
+  joystickRef,
   onEarthClick,
+  onTriggerGroundWalk,
   onTransitionComplete,
 }) {
   return (
@@ -34,6 +36,8 @@ export default function SpaceScene({
       <CameraRig
         cameraState={cameraState}
         isTransitioning={isTransitioning}
+        joystickRef={joystickRef}
+        onTriggerGroundWalk={onTriggerGroundWalk}
         onTransitionComplete={onTransitionComplete}
       />
     </Canvas>
