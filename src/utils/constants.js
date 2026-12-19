@@ -16,5 +16,5 @@ export const ORBIT_MAX_DISTANCE = 19;
 
 // Zooming closer than this in ORBIT triggers landing into GROUND_WALK
 export const GROUND_LAND_THRESHOLD = 6.35;
-export const GROUND_EYE_HEIGHT = 0.24;
+export const GROUND_EYE_HEIGHT = 0.28;
 export const GROUND_WALK_SPEED = 1.45;
