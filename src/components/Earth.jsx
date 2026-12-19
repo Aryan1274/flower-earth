@@ -7,6 +7,7 @@ import FlowerField from './FlowerField';
 
 export default function Earth({
   cameraState,
+  flowerBuckets,
   selectedFlower,
   onEarthClick,
   onSelectFlower,
@@ -27,9 +28,16 @@ export default function Earth({
 
   useFrame((_, delta) => {
     if (!earthGroupRef.current) return;
-    // Rotate Earth gently in SPACE mode; keep steady in ORBIT for easier exploration
+    // Rotate Earth gently in SPACE mode; align to 0 when flying/landing
     if (cameraState === CAMERA_STATES.SPACE) {
       earthGroupRef.current.rotation.y += delta * 0.14;
+    } else if (Math.abs(earthGroupRef.current.rotation.y) > 0.001) {
+      // Normalize to [-PI, PI] and smoothly settle to 0 so world coords match flower buckets
+      const twoPi = Math.PI * 2;
+      let r = earthGroupRef.current.rotation.y % twoPi;
+      if (r > Math.PI) r -= twoPi;
+      if (r < -Math.PI) r += twoPi;
+      earthGroupRef.current.rotation.y = THREE.MathUtils.lerp(r, 0, Math.min(1, delta * 4));
     }
   });
 
@@ -85,6 +93,7 @@ export default function Earth({
       {/* Procedural 3D Mixed Flowers scattered across the globe */}
       <FlowerField
         cameraState={cameraState}
+        buckets={flowerBuckets}
         selectedFlower={selectedFlower}
         onSelectFlower={onSelectFlower}
       />

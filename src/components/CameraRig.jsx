@@ -21,12 +21,14 @@ export default function CameraRig({
   isTransitioning,
   joystickRef,
   povStateRef,
+  flyTarget,
   onTriggerGroundWalk,
   onTransitionComplete,
 }) {
   const { camera, gl } = useThree();
   const controlsRef = useRef(null);
   const prevStateRef = useRef(cameraState);
+  const lastFlyKeyRef = useRef(null);
 
   // Spherical surface walking state (no gimbal lock at poles)
   const playerNormalRef = useRef(new THREE.Vector3(0, 0, 1));
@@ -142,6 +144,74 @@ export default function CameraRig({
       window.removeEventListener('pointercancel', onPointerUp);
     };
   }, [gl, cameraState, isTransitioning]);
+
+  // Search fly-to-flower GSAP transition (works from any camera state)
+  useEffect(() => {
+    if (!flyTarget || flyTarget.key === lastFlyKeyRef.current) return;
+    lastFlyKeyRef.current = flyTarget.key;
+
+    const startPos = camera.position.clone();
+    const startUp = camera.up.clone().normalize();
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const startTarget = startPos.clone().add(camDir.multiplyScalar(2));
+
+    const flowerNormal = flyTarget.normal.clone().normalize();
+    const flowerPos = flyTarget.flowerPos.clone();
+
+    const upRef =
+      Math.abs(flowerNormal.y) < 0.9
+        ? new THREE.Vector3(0, 1, 0)
+        : new THREE.Vector3(1, 0, 0);
+    const tangentBack = new THREE.Vector3()
+      .crossVectors(upRef, flowerNormal)
+      .normalize();
+
+    const endNormal = flowerNormal
+      .clone()
+      .addScaledVector(tangentBack, 0.13)
+      .normalize();
+    const endPos = endNormal
+      .clone()
+      .multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+
+    const endForward = flowerPos.clone().sub(endPos);
+    endForward
+      .addScaledVector(endNormal, -endForward.dot(endNormal))
+      .normalize();
+
+    const endTarget = flowerPos.clone().addScaledVector(flowerNormal, 0.1);
+
+    const anim = { t: 0 };
+    const curPos = new THREE.Vector3();
+    const curUp = new THREE.Vector3();
+    const curTarget = new THREE.Vector3();
+
+    const tween = gsap.to(anim, {
+      t: 1,
+      duration: 1.8,
+      ease: 'power3.inOut',
+      onUpdate: () => {
+        const t = anim.t;
+        curPos.lerpVectors(startPos, endPos, t);
+        curUp.copy(startUp).lerp(endNormal, t).normalize();
+        curTarget.lerpVectors(startTarget, endTarget, t);
+
+        camera.position.copy(curPos);
+        camera.up.copy(curUp);
+        camera.lookAt(curTarget);
+      },
+      onComplete: () => {
+        playerNormalRef.current.copy(endNormal);
+        playerForwardRef.current.copy(endForward);
+        pitchRef.current = -0.06;
+        prevStateRef.current = CAMERA_STATES.GROUND_WALK;
+        onTransitionComplete?.();
+      },
+    });
+
+    return () => tween.kill();
+  }, [flyTarget, camera, onTransitionComplete]);
 
   // Camera state transitions with GSAP
   useEffect(() => {

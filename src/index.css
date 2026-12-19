@@ -58,3 +58,35 @@ body,
   transform-origin: right center;
   animation: wingFlapRight 0.55s ease-in-out infinite;
 }
+
+.font-pixel {
+  font-family: 'Press Start 2P', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@keyframes pixelFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes pixelSparkle {
+  0%, 100% {
+    opacity: 0.15;
+    transform: scale(0.6) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2) rotate(45deg);
+  }
+}
+
+.animate-pixel-float {
+  animation: pixelFloat 3.2s ease-in-out infinite;
+}
+
+.animate-pixel-sparkle {
+  animation: pixelSparkle 1.6s steps(4, end) infinite;
+}

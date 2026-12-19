@@ -1,16 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import SpaceScene from './components/SpaceScene';
 import MobileJoystick from './components/MobileJoystick';
 import FlowerInfoCard from './components/FlowerInfoCard';
+import PixelFriendCard from './components/PixelFriendCard';
 import ButterflyOverlay from './components/ButterflyOverlay';
+import SearchBar from './components/SearchBar';
+import { FLOWERS_DATA } from './data/flowersData';
+import { FRIENDS_DATA } from './data/friendsData';
 import { CAMERA_STATES } from './utils/constants';
+import { generateMixedFlowerInstances } from './utils/flowerInstances';
+
+function hashNameToIndex(name, max) {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % max;
+}
 
 export default function App() {
   const [cameraState, setCameraState] = useState(CAMERA_STATES.SPACE);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [selectedFlower, setSelectedFlower] = useState(null);
+  const [activeFriend, setActiveFriend] = useState(null);
+  const [gatherTarget, setGatherTarget] = useState(null);
+  const [flyTarget, setFlyTarget] = useState(null);
+  const [searchNotFound, setSearchNotFound] = useState(false);
+
   const joystickRef = useRef({ x: 0, y: 0 });
+  const notFoundTimerRef = useRef(null);
+  const flowerBuckets = useMemo(() => generateMixedFlowerInstances(), []);
 
   useEffect(() => {
     const touch =
@@ -34,6 +56,9 @@ export default function App() {
   const handleBackToOrbit = useCallback(() => {
     if (cameraState !== CAMERA_STATES.GROUND_WALK || isTransitioning) return;
     joystickRef.current = { x: 0, y: 0 };
+    setSelectedFlower(null);
+    setActiveFriend(null);
+    setGatherTarget(null);
     setIsTransitioning(true);
     setCameraState(CAMERA_STATES.ORBIT);
   }, [cameraState, isTransitioning]);
@@ -43,6 +68,8 @@ export default function App() {
     if (cameraState === CAMERA_STATES.GROUND_WALK) {
       joystickRef.current = { x: 0, y: 0 };
       setSelectedFlower(null);
+      setActiveFriend(null);
+      setGatherTarget(null);
       setIsTransitioning(true);
       setCameraState(CAMERA_STATES.BUTTERFLY_FLY);
     } else if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
@@ -56,12 +83,89 @@ export default function App() {
   }, []);
 
   const handleSelectFlower = useCallback((flower) => {
+    setActiveFriend(null);
+    setGatherTarget(null);
     setSelectedFlower(flower);
   }, []);
 
   const handleClearSelection = useCallback(() => {
     setSelectedFlower(null);
+    setActiveFriend(null);
+    setGatherTarget(null);
   }, []);
+
+  const handleSearch = useCallback(
+    (rawQuery) => {
+      const q = rawQuery.trim().toLowerCase();
+      if (!q) return;
+
+      // 1. Check Friends Dedication first (case-insensitive, hidden from autocomplete)
+      const friendMatch = FRIENDS_DATA.find(
+        (f) => f.name.trim().toLowerCase() === q
+      );
+
+      if (friendMatch) {
+        const flowerMeta = FLOWERS_DATA.find(
+          (fl) => fl.name.toLowerCase() === friendMatch.flower.trim().toLowerCase()
+        );
+        const list = flowerMeta ? flowerBuckets[flowerMeta.id] : null;
+        if (flowerMeta && list && list.length > 0) {
+          const instanceId = hashNameToIndex(friendMatch.name.toLowerCase(), list.length);
+          const pos = new THREE.Vector3();
+          list[instanceId].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+          const normal = pos.clone().normalize();
+
+          setSearchNotFound(false);
+          setActiveFriend(friendMatch);
+          setSelectedFlower({
+            ...flowerMeta,
+            instanceId,
+            isFriendSpecial: true,
+          });
+          setGatherTarget({ position: pos, normal });
+          setIsTransitioning(true);
+          setCameraState(CAMERA_STATES.GROUND_WALK);
+          setFlyTarget({ normal, flowerPos: pos, key: Date.now() });
+          return;
+        }
+      }
+
+      // 2. Check Flower varieties (case-insensitive exact, then partial)
+      const flowerMatch =
+        FLOWERS_DATA.find(
+          (fl) => fl.name.toLowerCase() === q || fl.id.toLowerCase() === q
+        ) ||
+        FLOWERS_DATA.find((fl) => fl.name.toLowerCase().includes(q));
+
+      if (flowerMatch) {
+        const list = flowerBuckets[flowerMatch.id];
+        if (list && list.length > 0) {
+          const instanceId = Math.floor(Math.random() * list.length);
+          const pos = new THREE.Vector3();
+          list[instanceId].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+          const normal = pos.clone().normalize();
+
+          setSearchNotFound(false);
+          setActiveFriend(null);
+          setGatherTarget(null);
+          setSelectedFlower({
+            ...flowerMatch,
+            instanceId,
+          });
+          setIsTransitioning(true);
+          setCameraState(CAMERA_STATES.GROUND_WALK);
+          setFlyTarget({ normal, flowerPos: pos, key: Date.now() });
+          return;
+        }
+      }
+
+      // 3. Not found feedback
+      setSearchNotFound(true);
+      if (notFoundTimerRef.current) clearTimeout(notFoundTimerRef.current);
+      notFoundTimerRef.current = setTimeout(() => setSearchNotFound(false), 2200);
+    },
+    [flowerBuckets]
+  );
 
   const isGroundWalk = cameraState === CAMERA_STATES.GROUND_WALK;
   const isButterflyFly = cameraState === CAMERA_STATES.BUTTERFLY_FLY;
@@ -72,13 +176,19 @@ export default function App() {
         cameraState={cameraState}
         isTransitioning={isTransitioning}
         joystickRef={joystickRef}
+        flowerBuckets={flowerBuckets}
         selectedFlower={selectedFlower}
+        gatherTarget={gatherTarget}
+        flyTarget={flyTarget}
         onEarthClick={handleEarthClick}
         onSelectFlower={handleSelectFlower}
         onClearSelection={handleClearSelection}
         onTriggerGroundWalk={handleTriggerGroundWalk}
         onTransitionComplete={handleTransitionComplete}
       />
+
+      {/* Top-Right Search Box (no friend autocomplete) */}
+      <SearchBar onSearch={handleSearch} notFound={searchNotFound} />
 
       {/* Screen-edge subtle glowing wing-flaps in Butterfly POV */}
       <ButterflyOverlay active={isButterflyFly && !isTransitioning} />
@@ -115,8 +225,15 @@ export default function App() {
         <MobileJoystick joystickRef={joystickRef} />
       )}
 
-      {/* Selected Flower Glassmorphism Info Card */}
-      <FlowerInfoCard flower={selectedFlower} />
+      {/* Friend Pixel-Art Card OR Normal Flower Info Card */}
+      {activeFriend ? (
+        <PixelFriendCard
+          friend={activeFriend}
+          flowerColor={selectedFlower?.color}
+        />
+      ) : (
+        <FlowerInfoCard flower={selectedFlower} />
+      )}
 
       {/* SPACE Mode Hint */}
       {cameraState === CAMERA_STATES.SPACE && !isTransitioning && (
@@ -139,15 +256,18 @@ export default function App() {
         )}
 
       {/* GROUND_WALK Mode Hint */}
-      {isGroundWalk && !isTransitioning && !selectedFlower && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-          <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
-            {isTouchDevice
-              ? 'Joystick to walk · Drag to look · Tap a flower'
-              : 'WASD / Arrows to walk · Drag to look · Click a flower'}
+      {isGroundWalk &&
+        !isTransitioning &&
+        !selectedFlower &&
+        !activeFriend && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
+            <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
+              {isTouchDevice
+                ? 'Joystick to walk · Drag to look · Tap a flower'
+                : 'WASD / Arrows to walk · Drag to look · Click a flower'}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* BUTTERFLY_FLY Mode Hint */}
       {isButterflyFly && !isTransitioning && (

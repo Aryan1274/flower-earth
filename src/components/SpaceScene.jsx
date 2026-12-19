@@ -11,7 +11,10 @@ export default function SpaceScene({
   cameraState,
   isTransitioning,
   joystickRef,
+  flowerBuckets,
   selectedFlower,
+  gatherTarget,
+  flyTarget,
   onEarthClick,
   onSelectFlower,
   onClearSelection,
@@ -47,17 +50,19 @@ export default function SpaceScene({
       <Starfield />
       <Earth
         cameraState={cameraState}
+        flowerBuckets={flowerBuckets}
         selectedFlower={selectedFlower}
         onEarthClick={onEarthClick}
         onSelectFlower={onSelectFlower}
         onClearSelection={onClearSelection}
       />
-      <Butterflies povStateRef={povStateRef} />
+      <Butterflies povStateRef={povStateRef} gatherTarget={gatherTarget} />
       <CameraRig
         cameraState={cameraState}
         isTransitioning={isTransitioning}
         joystickRef={joystickRef}
         povStateRef={povStateRef}
+        flyTarget={flyTarget}
         onTriggerGroundWalk={onTriggerGroundWalk}
         onTransitionComplete={onTransitionComplete}
       />

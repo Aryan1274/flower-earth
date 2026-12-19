@@ -38,7 +38,7 @@ function createButterflyWingGeometry() {
   return geo;
 }
 
-export default function Butterflies({ povStateRef }) {
+export default function Butterflies({ povStateRef, gatherTarget }) {
   const meshRef = useRef(null);
   const timeUniform = useMemo(() => ({ value: 0 }), []);
   const wingGeo = useMemo(() => createButterflyWingGeometry(), []);
@@ -157,23 +157,48 @@ export default function Butterflies({ povStateRef }) {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
 
-      // Graceful curved wandering along the sphere
-      const turn = Math.sin(t * 0.75 + b.wanderPhase) * 0.65 * dt;
-      quat.setFromAxisAngle(b.normal, turn);
-      b.forward.applyQuaternion(quat).normalize();
+      // Gather butterflies 1..5 around the friend's special flower when active
+      if (gatherTarget && i >= 1 && i <= 5) {
+        const gNormal = gatherTarget.normal;
+        const upRef = Math.abs(gNormal.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+        const t1 = new THREE.Vector3().crossVectors(upRef, gNormal).normalize();
+        const t2 = new THREE.Vector3().crossVectors(gNormal, t1).normalize();
 
-      // Advance along great circle
-      const angle = (b.speed * dt) / EARTH_RADIUS;
-      rotAxis.crossVectors(b.normal, b.forward).normalize();
-      quat.setFromAxisAngle(rotAxis, angle);
+        const orbitAngle = t * 1.45 + (i * Math.PI * 2) / 5;
+        const orbitRadius = 0.22 + (i % 2) * 0.06;
+        const orbitAlt = 0.22 + Math.sin(t * 2.6 + i) * 0.04;
 
-      b.normal.applyQuaternion(quat).normalize();
-      b.forward.applyQuaternion(quat);
-      b.forward.addScaledVector(b.normal, -b.forward.dot(b.normal)).normalize();
+        pos
+          .copy(gNormal)
+          .multiplyScalar(EARTH_RADIUS + orbitAlt)
+          .addScaledVector(t1, Math.cos(orbitAngle) * orbitRadius)
+          .addScaledVector(t2, Math.sin(orbitAngle) * orbitRadius);
 
-      const bob = Math.sin(t * 3.2 + b.bobPhase) * 0.035;
-      const r = EARTH_RADIUS + b.altitude + bob;
-      pos.copy(b.normal).multiplyScalar(r);
+        b.normal.copy(pos).normalize();
+        b.forward
+          .set(0, 0, 0)
+          .addScaledVector(t1, -Math.sin(orbitAngle))
+          .addScaledVector(t2, Math.cos(orbitAngle))
+          .normalize();
+      } else {
+        // Graceful curved wandering along the sphere
+        const turn = Math.sin(t * 0.75 + b.wanderPhase) * 0.65 * dt;
+        quat.setFromAxisAngle(b.normal, turn);
+        b.forward.applyQuaternion(quat).normalize();
+
+        // Advance along great circle
+        const angle = (b.speed * dt) / EARTH_RADIUS;
+        rotAxis.crossVectors(b.normal, b.forward).normalize();
+        quat.setFromAxisAngle(rotAxis, angle);
+
+        b.normal.applyQuaternion(quat).normalize();
+        b.forward.applyQuaternion(quat);
+        b.forward.addScaledVector(b.normal, -b.forward.dot(b.normal)).normalize();
+
+        const bob = Math.sin(t * 3.2 + b.bobPhase) * 0.035;
+        const r = EARTH_RADIUS + b.altitude + bob;
+        pos.copy(b.normal).multiplyScalar(r);
+      }
 
       right.crossVectors(b.normal, b.forward).normalize();
       basis.makeBasis(right, b.normal, b.forward);
