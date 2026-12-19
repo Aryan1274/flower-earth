@@ -32,7 +32,7 @@ export default function App() {
 
   const joystickRef = useRef({ x: 0, y: 0 });
   const notFoundTimerRef = useRef(null);
-  const flowerBuckets = useMemo(() => generateMixedFlowerInstances(), []);
+  const flowerData = useMemo(() => generateMixedFlowerInstances(), []);
 
   useEffect(() => {
     const touch =
@@ -108,18 +108,19 @@ export default function App() {
         const flowerMeta = FLOWERS_DATA.find(
           (fl) => fl.name.toLowerCase() === friendMatch.flower.trim().toLowerCase()
         );
-        const list = flowerMeta ? flowerBuckets[flowerMeta.id] : null;
+        const list = flowerMeta ? flowerData.byFlowerId[flowerMeta.id] : null;
         if (flowerMeta && list && list.length > 0) {
-          const instanceId = hashNameToIndex(friendMatch.name.toLowerCase(), list.length);
+          const pick = list[hashNameToIndex(friendMatch.name.toLowerCase(), list.length)];
           const pos = new THREE.Vector3();
-          list[instanceId].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+          pick.matrix.decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
           const normal = pos.clone().normalize();
 
           setSearchNotFound(false);
           setActiveFriend(friendMatch);
           setSelectedFlower({
             ...flowerMeta,
-            instanceId,
+            archetype: pick.archetype,
+            instanceId: pick.index,
             isFriendSpecial: true,
           });
           setGatherTarget({ position: pos, normal });
@@ -130,19 +131,26 @@ export default function App() {
         }
       }
 
-      // 2. Check Flower varieties (case-insensitive exact, then partial)
+      // 2. Check Flower varieties (English or Hindi, case-insensitive exact then partial)
       const flowerMatch =
         FLOWERS_DATA.find(
-          (fl) => fl.name.toLowerCase() === q || fl.id.toLowerCase() === q
+          (fl) =>
+            fl.name.toLowerCase() === q ||
+            fl.hindiName === rawQuery.trim() ||
+            fl.id.toLowerCase() === q
         ) ||
-        FLOWERS_DATA.find((fl) => fl.name.toLowerCase().includes(q));
+        FLOWERS_DATA.find(
+          (fl) =>
+            fl.name.toLowerCase().includes(q) ||
+            fl.hindiName.includes(rawQuery.trim())
+        );
 
       if (flowerMatch) {
-        const list = flowerBuckets[flowerMatch.id];
+        const list = flowerData.byFlowerId[flowerMatch.id];
         if (list && list.length > 0) {
-          const instanceId = Math.floor(Math.random() * list.length);
+          const pick = list[Math.floor(Math.random() * list.length)];
           const pos = new THREE.Vector3();
-          list[instanceId].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+          pick.matrix.decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
           const normal = pos.clone().normalize();
 
           setSearchNotFound(false);
@@ -150,7 +158,8 @@ export default function App() {
           setGatherTarget(null);
           setSelectedFlower({
             ...flowerMatch,
-            instanceId,
+            archetype: pick.archetype,
+            instanceId: pick.index,
           });
           setIsTransitioning(true);
           setCameraState(CAMERA_STATES.GROUND_WALK);
@@ -164,7 +173,7 @@ export default function App() {
       if (notFoundTimerRef.current) clearTimeout(notFoundTimerRef.current);
       notFoundTimerRef.current = setTimeout(() => setSearchNotFound(false), 2200);
     },
-    [flowerBuckets]
+    [flowerData]
   );
 
   const isGroundWalk = cameraState === CAMERA_STATES.GROUND_WALK;
@@ -176,7 +185,7 @@ export default function App() {
         cameraState={cameraState}
         isTransitioning={isTransitioning}
         joystickRef={joystickRef}
-        flowerBuckets={flowerBuckets}
+        flowerData={flowerData}
         selectedFlower={selectedFlower}
         gatherTarget={gatherTarget}
         flyTarget={flyTarget}

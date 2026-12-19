@@ -8,7 +8,7 @@ import GrassField from './GrassField';
 
 export default function Earth({
   cameraState,
-  flowerBuckets,
+  flowerData,
   selectedFlower,
   onEarthClick,
   onSelectFlower,
@@ -97,7 +97,7 @@ export default function Earth({
       {/* Procedural 3D Mixed Flowers scattered across the globe */}
       <FlowerField
         cameraState={cameraState}
-        buckets={flowerBuckets}
+        flowerData={flowerData}
         selectedFlower={selectedFlower}
         onSelectFlower={onSelectFlower}
       />

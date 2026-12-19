@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { FLOWERS_DATA } from '../data/flowersData';
+import { ARCHETYPE_IDS, FLOWERS_DATA } from '../data/flowersData';
 import { EARTH_RADIUS } from './constants';
 
-const CANDIDATE_COUNT = 14500;
-const MIN_ANGULAR_DIST = 0.044; // Denser global meadow carpet with Poisson spacing
+const CANDIDATE_COUNT = 19500;
+const MIN_ANGULAR_DIST = 0.036; // Dense meadow carpet across the entire globe
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -17,8 +17,8 @@ function mulberry32(seed) {
 }
 
 /**
- * Generates deterministic, Poisson-spaced, naturally mixed flower transforms
- * across Earth's continents.
+ * Generates dense, Poisson-spaced, naturally mixed flower instances for all 100 varieties,
+ * grouped into 16 botanical archetype buckets for 60 FPS InstancedMesh rendering.
  */
 export function generateMixedFlowerInstances() {
   const rand = mulberry32(42026);
@@ -26,7 +26,9 @@ export function generateMixedFlowerInstances() {
   const grid = new Map();
   const minDistSq = MIN_ANGULAR_DIST * MIN_ANGULAR_DIST;
 
-  const buckets = Object.fromEntries(FLOWERS_DATA.map((f) => [f.id, []]));
+  const archetypeBuckets = Object.fromEntries(ARCHETYPE_IDS.map((a) => [a, []]));
+  const byFlowerId = Object.fromEntries(FLOWERS_DATA.map((f) => [f.id, []]));
+
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const up = new THREE.Vector3(0, 1, 0);
   const normal = new THREE.Vector3();
@@ -36,9 +38,9 @@ export function generateMixedFlowerInstances() {
   const posVec = new THREE.Vector3();
 
   for (let i = 0; i < CANDIDATE_COUNT; i++) {
-    const y = 1 - ((i + rand() * 0.85) / CANDIDATE_COUNT) * 2;
+    const y = 1 - ((i + rand() * 0.88) / CANDIDATE_COUNT) * 2;
     const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = goldenAngle * i + (rand() - 0.5) * 0.15;
+    const theta = goldenAngle * i + (rand() - 0.5) * 0.18;
 
     const nx = Math.cos(theta) * radiusAtY;
     const ny = y;
@@ -74,11 +76,12 @@ export function generateMixedFlowerInstances() {
     if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push([nx, ny, nz]);
 
+    // Natural mixed variety selection across all 100 PDF flowers
     const mixWave =
       Math.sin(nx * 14.0 + nz * 11.0) * 0.5 +
       Math.cos(ny * 17.0 - nx * 9.0) * 0.5;
     const normalizedMix = (mixWave + 1) * 0.5;
-    const jittered = (normalizedMix * 0.35 + rand() * 0.65) % 1;
+    const jittered = (normalizedMix * 0.3 + rand() * 0.7) % 1;
     const varietyIdx = Math.floor(jittered * FLOWERS_DATA.length);
     const variety = FLOWERS_DATA[varietyIdx];
 
@@ -89,12 +92,25 @@ export function generateMixedFlowerInstances() {
     spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
     alignQuat.multiply(spinQuat);
 
-    const s = 0.85 + rand() * 0.38;
+    const s = (0.85 + rand() * 0.45) * (variety.scale || 1.0);
     scaleVec.set(s, s, s);
 
     const matrix = new THREE.Matrix4().compose(posVec, alignQuat, scaleVec);
-    buckets[variety.id].push(matrix);
+    const bucket = archetypeBuckets[variety.archetype];
+    const index = bucket.length;
+
+    bucket.push({
+      matrix,
+      flowerId: variety.id,
+      color: new THREE.Color(variety.color),
+    });
+
+    byFlowerId[variety.id].push({
+      archetype: variety.archetype,
+      index,
+      matrix,
+    });
   }
 
-  return buckets;
+  return { archetypeBuckets, byFlowerId };
 }

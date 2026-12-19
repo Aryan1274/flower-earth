@@ -15,9 +15,16 @@ export default function FlowerInfoCard({ flower }) {
           }}
         />
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold tracking-wide text-white">
-            {flower.name}
-          </h3>
+          <div className="flex items-baseline gap-2">
+            <h3 className="text-sm font-semibold tracking-wide text-white">
+              {flower.name}
+            </h3>
+            {flower.hindiName && (
+              <span className="text-xs font-medium text-sky-200/85">
+                ({flower.hindiName})
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-200/85">
             {flower.description}
           </p>
