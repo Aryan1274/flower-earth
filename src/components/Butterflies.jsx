@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { EARTH_RADIUS } from '../utils/constants';
+import { BUTTERFLY_MIN_ALTITUDE, EARTH_RADIUS } from '../utils/constants';
 
-const BUTTERFLY_COUNT = 56;
+const BUTTERFLY_COUNT = 95;
 const WING_COLORS = ['#67e8f9', '#f472b6', '#c084fc', '#fde047', '#7dd3fc'];
 
 function createButterflyWingGeometry() {
@@ -74,11 +74,11 @@ export default function Butterflies({
       list.push({
         normal,
         forward: tangent,
-        altitude: 0.34 + (i % 5) * 0.032,
-        speed: 0.62 + (i % 4) * 0.11,
+        altitude: BUTTERFLY_MIN_ALTITUDE + (i % 5) * 0.065,
+        speed: 1.05 + (i % 4) * 0.18,
         wanderPhase: i * 1.37,
         bobPhase: i * 2.13,
-        scale: 0.85 + (i % 3) * 0.18,
+        scale: 1.25 + (i % 3) * 0.25,
         color: new THREE.Color(WING_COLORS[i % WING_COLORS.length]),
       });
     }
@@ -174,8 +174,8 @@ export default function Butterflies({
         const t2 = new THREE.Vector3().crossVectors(gNormal, t1).normalize();
 
         const orbitAngle = t * 1.45 + (i * Math.PI * 2) / 5;
-        const orbitRadius = 0.22 + (i % 2) * 0.06;
-        const orbitAlt = 0.22 + Math.sin(t * 2.6 + i) * 0.04;
+        const orbitRadius = 0.42 + (i % 2) * 0.1;
+        const orbitAlt = 0.65 + Math.sin(t * 2.6 + i) * 0.06;
 
         pos
           .copy(gNormal)

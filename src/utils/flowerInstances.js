@@ -3,8 +3,8 @@ import { FLOWERS_DATA } from '../data/flowersData';
 import { EARTH_RADIUS } from './constants';
 import { getArchetypeTileUV } from './flowerAtlas';
 
-const CANDIDATE_COUNT = 42000;
-const MIN_ANGULAR_DIST = 0.025; // Overlapping lush meadow carpet (~30,000 flowers)
+const CANDIDATE_COUNT = 52000;
+const MIN_ANGULAR_DIST = 0.019; // Dense meadow carpet across R=11 globe (~36,000 flowers)
 
 function mulberry32(seed) {
   let a = seed >>> 0;

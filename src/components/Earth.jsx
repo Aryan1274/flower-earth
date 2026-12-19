@@ -5,6 +5,7 @@ import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
 import { createStylizedEarthTexture } from '../utils/earthTexture';
 import FlowerField from './FlowerField';
 import GrassField from './GrassField';
+import GardenSprites from './GardenSprites';
 
 export default function Earth({
   cameraState,
@@ -93,6 +94,9 @@ export default function Earth({
 
       {/* Live swaying grass blades across the entire meadow globe */}
       <GrassField />
+
+      {/* Real photographic poppies, cosmos & botanical foliage from garden/atlas.webp */}
+      <GardenSprites />
 
       {/* Procedural 3D Mixed Flowers scattered across the globe */}
       <FlowerField

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EARTH_RADIUS } from '../utils/constants';
 
-const TUFT_COUNT = 45000;
+const TUFT_COUNT = 60000;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -24,14 +24,14 @@ function mulberry32(seed) {
 function createGrassTuftGeometry() {
   const blades = [];
   const bladeConfigs = [
-    { angle: 0.0, lean: 0.032, height: 0.22, width: 0.014, offset: 0.0 },
-    { angle: 0.85, lean: 0.044, height: 0.19, width: 0.012, offset: 0.011 },
-    { angle: 1.75, lean: 0.038, height: 0.24, width: 0.013, offset: 0.009 },
-    { angle: 2.6, lean: 0.048, height: 0.17, width: 0.011, offset: 0.012 },
-    { angle: 3.45, lean: 0.035, height: 0.21, width: 0.012, offset: 0.008 },
-    { angle: 4.3, lean: 0.045, height: 0.18, width: 0.011, offset: 0.01 },
-    { angle: 5.15, lean: 0.04, height: 0.23, width: 0.013, offset: 0.011 },
-    { angle: 5.9, lean: 0.036, height: 0.16, width: 0.011, offset: 0.007 },
+    { angle: 0.0, lean: 0.055, height: 0.36, width: 0.022, offset: 0.0 },
+    { angle: 0.85, lean: 0.075, height: 0.31, width: 0.019, offset: 0.018 },
+    { angle: 1.75, lean: 0.065, height: 0.39, width: 0.021, offset: 0.015 },
+    { angle: 2.6, lean: 0.08, height: 0.28, width: 0.018, offset: 0.02 },
+    { angle: 3.45, lean: 0.06, height: 0.34, width: 0.019, offset: 0.014 },
+    { angle: 4.3, lean: 0.075, height: 0.3, width: 0.018, offset: 0.017 },
+    { angle: 5.15, lean: 0.068, height: 0.37, width: 0.021, offset: 0.018 },
+    { angle: 5.9, lean: 0.062, height: 0.27, width: 0.018, offset: 0.012 },
   ];
 
   const rootColor = new THREE.Color('#3b5f2a');

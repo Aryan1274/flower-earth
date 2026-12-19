@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import {
+  BUTTERFLY_POV_ALTITUDE,
   CAMERA_STATES,
   EARTH_RADIUS,
   GROUND_EYE_HEIGHT,
@@ -193,7 +194,7 @@ export default function CameraRig({
 
     const endNormal = flowerNormal
       .clone()
-      .addScaledVector(tangentBack, 0.13)
+      .addScaledVector(tangentBack, 0.085)
       .normalize();
     const endPos = endNormal
       .clone()
@@ -204,7 +205,7 @@ export default function CameraRig({
       .addScaledVector(endNormal, -endForward.dot(endNormal))
       .normalize();
 
-    const endTarget = flowerPos.clone().addScaledVector(flowerNormal, 0.1);
+    const endTarget = flowerPos.clone().addScaledVector(flowerNormal, 0.25);
 
     const anim = { t: 0 };
     const curPos = new THREE.Vector3();
@@ -507,11 +508,11 @@ export default function CameraRig({
       }
 
       // Cruise forward continuously above the flower canopy; W/S adjusts speed
-      const baseSpeed = 0.72;
+      const baseSpeed = 1.25;
       const speed = THREE.MathUtils.clamp(
-        baseSpeed + throttleInput * 0.62,
-        0.18,
-        1.55
+        baseSpeed + throttleInput * 0.95,
+        0.35,
+        2.6
       );
       const angle = (speed * dt) / EARTH_RADIUS;
 
@@ -525,13 +526,13 @@ export default function CameraRig({
         .normalize();
 
       const t = clock.getElapsedTime();
-      const butterflyAltitude = 0.36 + Math.sin(t * 3.2) * 0.035;
+      const butterflyAltitude = BUTTERFLY_POV_ALTITUDE + Math.sin(t * 3.2) * 0.045;
       pov.position.copy(pov.normal).multiplyScalar(EARTH_RADIUS + butterflyAltitude);
 
-      const flutterBob = Math.sin(t * 5.2) * 0.014;
+      const flutterBob = Math.sin(t * 5.2) * 0.018;
       camera.position
         .copy(pov.position)
-        .addScaledVector(pov.normal, 0.07 + flutterBob);
+        .addScaledVector(pov.normal, 0.14 + flutterBob);
       camera.up.copy(pov.normal);
 
       right.crossVectors(pov.forward, pov.normal).normalize();

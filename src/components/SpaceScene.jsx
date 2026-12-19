@@ -32,9 +32,9 @@ export default function SpaceScene({
       dpr={[1, 2]}
       camera={{
         position: SPACE_CAMERA_POS,
-        fov: 45,
+        fov: 50,
         near: 0.1,
-        far: 300,
+        far: 400,
       }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       onPointerMissed={() => onClearSelection?.()}

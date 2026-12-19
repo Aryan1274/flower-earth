@@ -36,8 +36,8 @@ function createTopBloomCap(width, yHeight) {
  * (2 crossed vertical cards + 1 top bloom cap = 18 triangles total).
  */
 export function createBotanicalCrossGeometry() {
-  const width = 0.26;
-  const height = 0.31;
+  const width = 0.42;
+  const height = 0.52;
 
   const p1 = createCrossPlane(width, height, 0);
   const p2 = createCrossPlane(width, height, Math.PI * 0.5);

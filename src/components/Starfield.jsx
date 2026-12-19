@@ -22,7 +22,7 @@ export default function Starfield() {
 
     for (let i = 0; i < STAR_COUNT; i++) {
       // Distribute stars on a thick spherical shell far from Earth
-      const radius = 55 + Math.random() * 85;
+      const radius = 85 + Math.random() * 110;
       const u = Math.random();
       const v = Math.random();
       const theta = 2 * Math.PI * u;
