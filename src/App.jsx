@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import SpaceScene from './components/SpaceScene';
 import MobileJoystick from './components/MobileJoystick';
 import FlowerInfoCard from './components/FlowerInfoCard';
+import ButterflyOverlay from './components/ButterflyOverlay';
 import { CAMERA_STATES } from './utils/constants';
 
 export default function App() {
@@ -37,6 +38,19 @@ export default function App() {
     setCameraState(CAMERA_STATES.ORBIT);
   }, [cameraState, isTransitioning]);
 
+  const handleToggleButterflyPOV = useCallback(() => {
+    if (isTransitioning) return;
+    if (cameraState === CAMERA_STATES.GROUND_WALK) {
+      joystickRef.current = { x: 0, y: 0 };
+      setSelectedFlower(null);
+      setIsTransitioning(true);
+      setCameraState(CAMERA_STATES.BUTTERFLY_FLY);
+    } else if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
+      setIsTransitioning(true);
+      setCameraState(CAMERA_STATES.GROUND_WALK);
+    }
+  }, [cameraState, isTransitioning]);
+
   const handleTransitionComplete = useCallback(() => {
     setIsTransitioning(false);
   }, []);
@@ -48,6 +62,9 @@ export default function App() {
   const handleClearSelection = useCallback(() => {
     setSelectedFlower(null);
   }, []);
+
+  const isGroundWalk = cameraState === CAMERA_STATES.GROUND_WALK;
+  const isButterflyFly = cameraState === CAMERA_STATES.BUTTERFLY_FLY;
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#03050c]">
@@ -63,22 +80,40 @@ export default function App() {
         onTransitionComplete={handleTransitionComplete}
       />
 
-      {/* Top-Left Back to Orbit Button (GROUND_WALK) */}
-      {cameraState === CAMERA_STATES.GROUND_WALK && !isTransitioning && (
-        <button
-          type="button"
-          onClick={handleBackToOrbit}
-          className="fixed top-5 left-5 z-30 flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/60 px-4 py-2 text-xs font-medium tracking-wide text-sky-100 shadow-lg backdrop-blur-md transition hover:border-sky-300/45 hover:bg-slate-900/75 active:scale-95 cursor-pointer"
-        >
-          <span aria-hidden="true">←</span>
-          <span>Back to Orbit</span>
-        </button>
+      {/* Screen-edge subtle glowing wing-flaps in Butterfly POV */}
+      <ButterflyOverlay active={isButterflyFly && !isTransitioning} />
+
+      {/* Top-Left Controls (GROUND_WALK & BUTTERFLY_FLY) */}
+      {(isGroundWalk || isButterflyFly) && !isTransitioning && (
+        <div className="fixed top-5 left-5 z-30 flex flex-wrap items-center gap-2.5">
+          {isGroundWalk && (
+            <button
+              type="button"
+              onClick={handleBackToOrbit}
+              className="flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/60 px-4 py-2 text-xs font-medium tracking-wide text-sky-100 shadow-lg backdrop-blur-md transition hover:border-sky-300/45 hover:bg-slate-900/75 active:scale-95 cursor-pointer"
+            >
+              <span aria-hidden="true">←</span>
+              <span>Back to Orbit</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleToggleButterflyPOV}
+            className="flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/65 px-4 py-2 text-xs font-medium tracking-wide text-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.2)] backdrop-blur-md transition hover:border-cyan-300/65 hover:bg-slate-900/80 active:scale-95 cursor-pointer"
+          >
+            <span aria-hidden="true">🦋</span>
+            <span>
+              {isButterflyFly ? 'Switch to Walk POV' : 'Switch to Butterfly POV'}
+            </span>
+          </button>
+        </div>
       )}
 
       {/* Mobile Virtual Joystick (GROUND_WALK on touch devices) */}
-      {cameraState === CAMERA_STATES.GROUND_WALK &&
-        !isTransitioning &&
-        isTouchDevice && <MobileJoystick joystickRef={joystickRef} />}
+      {isGroundWalk && !isTransitioning && isTouchDevice && (
+        <MobileJoystick joystickRef={joystickRef} />
+      )}
 
       {/* Selected Flower Glassmorphism Info Card */}
       <FlowerInfoCard flower={selectedFlower} />
@@ -104,17 +139,24 @@ export default function App() {
         )}
 
       {/* GROUND_WALK Mode Hint */}
-      {cameraState === CAMERA_STATES.GROUND_WALK &&
-        !isTransitioning &&
-        !selectedFlower && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-            <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
-              {isTouchDevice
-                ? 'Joystick to walk · Drag to look · Tap a flower'
-                : 'WASD / Arrows to walk · Drag to look · Click a flower'}
-            </div>
+      {isGroundWalk && !isTransitioning && !selectedFlower && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
+          <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
+            {isTouchDevice
+              ? 'Joystick to walk · Drag to look · Tap a flower'
+              : 'WASD / Arrows to walk · Drag to look · Click a flower'}
           </div>
-        )}
+        </div>
+      )}
+
+      {/* BUTTERFLY_FLY Mode Hint */}
+      {isButterflyFly && !isTransitioning && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
+          <div className="rounded-full border border-cyan-300/20 bg-slate-950/55 px-4 py-1.5 text-xs tracking-wide text-cyan-100/90 backdrop-blur-md">
+            Gliding above the flower canopy · Butterfly POV
+          </div>
+        </div>
+      )}
     </div>
   );
 }

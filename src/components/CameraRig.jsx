@@ -20,6 +20,7 @@ export default function CameraRig({
   cameraState,
   isTransitioning,
   joystickRef,
+  povStateRef,
   onTriggerGroundWalk,
   onTransitionComplete,
 }) {
@@ -276,11 +277,126 @@ export default function CameraRig({
       });
       return () => tween.kill();
     }
-  }, [cameraState, camera, onTransitionComplete]);
 
-  // Frame loop: detect close zoom in ORBIT, or handle spherical walking in GROUND_WALK
-  useFrame((_, delta) => {
+    // 4. GROUND_WALK -> BUTTERFLY_FLY (attach to flying butterfly)
+    if (
+      prevState === CAMERA_STATES.GROUND_WALK &&
+      cameraState === CAMERA_STATES.BUTTERFLY_FLY
+    ) {
+      const startPos = camera.position.clone();
+      const startUp = camera.up.clone().normalize();
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const startTarget = startPos.clone().add(camDir);
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+      const targetPos = new THREE.Vector3();
+      const targetLook = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.25,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const pov = povStateRef?.current;
+          if (!pov) return;
+          const t = anim.t;
+          targetPos.copy(pov.position).addScaledVector(pov.normal, 0.07);
+          targetLook
+            .copy(targetPos)
+            .add(pov.forward)
+            .addScaledVector(pov.normal, -0.14);
+
+          curPos.lerpVectors(startPos, targetPos, t);
+          curUp.copy(startUp).lerp(pov.normal, t).normalize();
+          curTarget.lerpVectors(startTarget, targetLook, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+
+    // 5. BUTTERFLY_FLY -> GROUND_WALK (return to ground beneath butterfly)
+    if (
+      prevState === CAMERA_STATES.BUTTERFLY_FLY &&
+      cameraState === CAMERA_STATES.GROUND_WALK
+    ) {
+      const startPos = camera.position.clone();
+      const startUp = camera.up.clone().normalize();
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const startTarget = startPos.clone().add(camDir);
+
+      const pov = povStateRef?.current;
+      const landNormal = pov ? pov.normal.clone().normalize() : startPos.clone().normalize();
+      const landForward = pov
+        ? pov.forward.clone().addScaledVector(landNormal, -pov.forward.dot(landNormal)).normalize()
+        : playerForwardRef.current.clone();
+
+      const endPos = landNormal.clone().multiplyScalar(EARTH_RADIUS + GROUND_EYE_HEIGHT);
+      const endTarget = endPos.clone().add(landForward);
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.15,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          curPos.lerpVectors(startPos, endPos, t);
+          curUp.copy(startUp).lerp(landNormal, t).normalize();
+          curTarget.lerpVectors(startTarget, endTarget, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        },
+        onComplete: () => {
+          playerNormalRef.current.copy(landNormal);
+          playerForwardRef.current.copy(landForward);
+          pitchRef.current = 0.04;
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+  }, [cameraState, camera, povStateRef, onTransitionComplete]);
+
+  // Frame loop: detect close zoom in ORBIT, or handle spherical walking / butterfly POV
+  useFrame(({ clock }, delta) => {
     if (isTransitioning) return;
+
+    if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
+      const pov = povStateRef?.current;
+      if (!pov) return;
+      const t = clock.getElapsedTime();
+      const flutterBob = Math.sin(t * 5.2) * 0.014;
+
+      camera.position
+        .copy(pov.position)
+        .addScaledVector(pov.normal, 0.07 + flutterBob);
+      camera.up.copy(pov.normal);
+
+      scratch.current.lookTarget
+        .copy(camera.position)
+        .add(pov.forward)
+        .addScaledVector(pov.normal, -0.14);
+      camera.lookAt(scratch.current.lookTarget);
+      return;
+    }
 
     if (cameraState === CAMERA_STATES.ORBIT) {
       if (camera.position.length() <= GROUND_LAND_THRESHOLD) {

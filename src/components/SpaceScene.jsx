@@ -1,7 +1,10 @@
+import { useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
 import { SPACE_CAMERA_POS } from '../utils/constants';
 import Starfield from './Starfield';
 import Earth from './Earth';
+import Butterflies from './Butterflies';
 import CameraRig from './CameraRig';
 
 export default function SpaceScene({
@@ -15,6 +18,12 @@ export default function SpaceScene({
   onTriggerGroundWalk,
   onTransitionComplete,
 }) {
+  const povStateRef = useRef({
+    normal: new THREE.Vector3(0, 1, 0),
+    forward: new THREE.Vector3(0, 0, 1),
+    position: new THREE.Vector3(0, 5.4, 0),
+  });
+
   return (
     <Canvas
       dpr={[1, 2]}
@@ -43,10 +52,12 @@ export default function SpaceScene({
         onSelectFlower={onSelectFlower}
         onClearSelection={onClearSelection}
       />
+      <Butterflies povStateRef={povStateRef} />
       <CameraRig
         cameraState={cameraState}
         isTransitioning={isTransitioning}
         joystickRef={joystickRef}
+        povStateRef={povStateRef}
         onTriggerGroundWalk={onTriggerGroundWalk}
         onTransitionComplete={onTransitionComplete}
       />

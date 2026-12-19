@@ -26,3 +26,35 @@ body,
 .animate-pulse-soft {
   animation: pulseSoft 2.8s ease-in-out infinite;
 }
+
+@keyframes wingFlapLeft {
+  0%, 100% {
+    transform: perspective(600px) rotateY(18deg) scaleX(0.92);
+    opacity: 0.25;
+  }
+  50% {
+    transform: perspective(600px) rotateY(46deg) scaleX(0.68);
+    opacity: 0.48;
+  }
+}
+
+@keyframes wingFlapRight {
+  0%, 100% {
+    transform: perspective(600px) rotateY(-18deg) scaleX(0.92);
+    opacity: 0.25;
+  }
+  50% {
+    transform: perspective(600px) rotateY(-46deg) scaleX(0.68);
+    opacity: 0.48;
+  }
+}
+
+.animate-wing-left {
+  transform-origin: left center;
+  animation: wingFlapLeft 0.55s ease-in-out infinite;
+}
+
+.animate-wing-right {
+  transform-origin: right center;
+  animation: wingFlapRight 0.55s ease-in-out infinite;
+}
