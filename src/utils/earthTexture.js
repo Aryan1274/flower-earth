@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 
-// Deterministic 3D value noise for seamless spherical continents
 function hash3(x, y, z) {
-  let n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+  const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
   return n - Math.floor(n);
 }
 
@@ -60,8 +59,8 @@ export function getEarthElevation(nx, ny, nz) {
 }
 
 /**
- * Generates a stylized equirectangular Earth texture with lush meadows,
- * gentle hills, beaches, and deep oceans — seamless across the sphere.
+ * Generates a seamless all-land meadow Earth texture (no water/oceans):
+ * rich dark soil undertones, lush emerald grass, and warm sunlit moss hills.
  */
 export function createStylizedEarthTexture(width = 1024, height = 512) {
   const canvas = document.createElement('canvas');
@@ -73,7 +72,7 @@ export function createStylizedEarthTexture(width = 1024, height = 512) {
 
   for (let py = 0; py < height; py++) {
     const v = py / height;
-    const phi = v * Math.PI; // 0 (north pole) -> PI (south pole)
+    const phi = v * Math.PI;
     const sinPhi = Math.sin(phi);
     const cosPhi = Math.cos(phi);
 
@@ -85,40 +84,31 @@ export function createStylizedEarthTexture(width = 1024, height = 512) {
       const ny = cosPhi;
       const nz = sinPhi * Math.sin(theta);
 
-      const elevation = getEarthElevation(nx, ny, nz);
-      const detail = fbm3D(nx * 6.5, ny * 6.5, nz * 6.5, 3);
+      const macro = getEarthElevation(nx, ny, nz);
+      const micro = fbm3D(nx * 9.5 + 1.1, ny * 9.5 - 2.3, nz * 9.5 + 4.2, 3);
+      const soilPatch = fbm3D(nx * 5.2 - 3.0, ny * 5.2 + 2.1, nz * 5.2 - 1.5, 3);
 
       let r, g, b;
-      const seaLevel = 0.48;
 
-      if (elevation < seaLevel) {
-        // Stylized ocean gradient
-        const depth = Math.max(0, (seaLevel - elevation) / seaLevel);
-        r = lerp(38, 12, depth);
-        g = lerp(145, 55, depth);
-        b = lerp(215, 138, depth);
-      } else if (elevation < seaLevel + 0.03) {
-        // Soft coastal shallow / sandy rim
-        const t = (elevation - seaLevel) / 0.03;
-        r = lerp(64, 188, t);
-        g = lerp(185, 206, t);
-        b = lerp(210, 140, t);
+      // Rich soil base -> deep mossy green -> sunlit meadow green
+      if (soilPatch < 0.36) {
+        const t = soilPatch / 0.36;
+        r = lerp(42, 48, t);
+        g = lerp(34, 78, t);
+        b = lerp(24, 34, t);
       } else {
-        // Lush flower-ready meadowlands
-        const landHeight = Math.min(1, (elevation - seaLevel) / (1 - seaLevel));
-        const lush = detail * 0.4 + landHeight * 0.6;
-        r = lerp(52, 112, lush);
-        g = lerp(158, 205, lush);
-        b = lerp(74, 92, lush);
+        const lush = Math.min(1, Math.max(0, macro * 0.55 + micro * 0.45));
+        r = lerp(34, 92, lush);
+        g = lerp(96, 168, lush);
+        b = lerp(38, 56, lush);
       }
 
-      // Subtle polar frost tint at very high latitudes
-      const polar = Math.max(0, (Math.abs(ny) - 0.88) / 0.12);
-      if (polar > 0) {
-        const p = smoothstep(polar) * 0.7;
-        r = lerp(r, 225, p);
-        g = lerp(g, 240, p);
-        b = lerp(b, 250, p);
+      // Subtle warm golden-moss highlights on rolling hills
+      if (macro > 0.62) {
+        const hill = smoothstep(Math.min(1, (macro - 0.62) / 0.25)) * 0.42;
+        r = lerp(r, 128, hill);
+        g = lerp(g, 178, hill);
+        b = lerp(b, 64, hill);
       }
 
       const idx = (py * width + px) * 4;

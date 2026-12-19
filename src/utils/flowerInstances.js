@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { FLOWERS_DATA } from '../data/flowersData';
 import { EARTH_RADIUS } from './constants';
-import { getEarthElevation } from './earthTexture';
 
-const CANDIDATE_COUNT = 13500;
-const MIN_ANGULAR_DIST = 0.052; // Poisson-like minimum spacing on unit sphere
+const CANDIDATE_COUNT = 14500;
+const MIN_ANGULAR_DIST = 0.044; // Denser global meadow carpet with Poisson spacing
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -44,10 +43,6 @@ export function generateMixedFlowerInstances() {
     const nx = Math.cos(theta) * radiusAtY;
     const ny = y;
     const nz = Math.sin(theta) * radiusAtY;
-
-    if (Math.abs(ny) > 0.9) continue;
-    const elevation = getEarthElevation(nx, ny, nz);
-    if (elevation < 0.488) continue;
 
     const gx = Math.floor(nx / cellSize);
     const gy = Math.floor(ny / cellSize);

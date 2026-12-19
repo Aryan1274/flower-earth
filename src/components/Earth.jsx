@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
 import { createStylizedEarthTexture } from '../utils/earthTexture';
 import FlowerField from './FlowerField';
+import GrassField from './GrassField';
 
 export default function Earth({
   cameraState,
@@ -89,6 +90,9 @@ export default function Earth({
           metalness={0.05}
         />
       </mesh>
+
+      {/* Live swaying grass blades across the entire meadow globe */}
+      <GrassField />
 
       {/* Procedural 3D Mixed Flowers scattered across the globe */}
       <FlowerField
