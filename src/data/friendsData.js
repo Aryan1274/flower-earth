@@ -39,8 +39,14 @@ export const FRIENDS_DATA = [
   {
     name: 'Arushi',
     aliases: ['arishi', 'aurshi'],
-    type: 'bouquet',
-    flower: 'All 100 Flowers',
-    message: 'Arushi, you love every kind of flower — so here is the whole world of flowers for you!',
+    type: 'flower',
+    flower: 'Siroi Lily',
+    message: 'For you, Arushi! A rare pink Siroi Lily blooming softly just for you.',
+  },
+  {
+    name: 'Aryan',
+    type: 'flower',
+    flower: 'Monsoon Lily',
+    message: 'For you, Aryan! A pure white Monsoon Lily standing bright in the meadow.',
   },
 ];

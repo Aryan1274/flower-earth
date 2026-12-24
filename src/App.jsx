@@ -9,6 +9,7 @@ import SearchBar from './components/SearchBar';
 import { FLOWERS_DATA } from './data/flowersData';
 import { FRIENDS_DATA } from './data/friendsData';
 import { CAMERA_STATES } from './utils/constants';
+import { formatHour24, INITIAL_HOUR } from './utils/dayNight';
 import { generateMixedFlowerInstances } from './utils/flowerInstances';
 
 function hashNameToIndex(name, max) {
@@ -30,6 +31,9 @@ export default function App() {
   const [flyTarget, setFlyTarget] = useState(null);
   const [bouquetKey, setBouquetKey] = useState(0);
   const [searchNotFound, setSearchNotFound] = useState(false);
+  const [timeHour, setTimeHour] = useState(INITIAL_HOUR);
+  const [useFlatWorld, setUseFlatWorld] = useState(false);
+  const [mistOpacity, setMistOpacity] = useState(0);
 
   const joystickRef = useRef({ x: 0, y: 0 });
   const notFoundTimerRef = useRef(null);
@@ -200,6 +204,7 @@ export default function App() {
       <SpaceScene
         cameraState={cameraState}
         isTransitioning={isTransitioning}
+        useFlatWorld={useFlatWorld}
         joystickRef={joystickRef}
         flowerData={flowerData}
         selectedFlower={selectedFlower}
@@ -211,7 +216,22 @@ export default function App() {
         onClearSelection={handleClearSelection}
         onTriggerGroundWalk={handleTriggerGroundWalk}
         onTransitionComplete={handleTransitionComplete}
+        onSetFlatWorld={setUseFlatWorld}
+        onSetMistOpacity={setMistOpacity}
+        onTimeUpdate={setTimeHour}
       />
+
+      {/* Atmospheric Mist Cross-Fade for Seamless Orbit <-> Flat Garden Transition */}
+      {mistOpacity > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 transition-opacity duration-75"
+          style={{
+            opacity: mistOpacity,
+            background:
+              'radial-gradient(circle at center, rgba(200,230,255,0.92) 0%, rgba(120,180,235,0.96) 55%, rgba(15,28,55,0.98) 100%)',
+          }}
+        />
+      )}
 
       {/* Top-Right Search Box (no friend autocomplete) */}
       <SearchBar onSearch={handleSearch} notFound={searchNotFound} />
@@ -221,12 +241,12 @@ export default function App() {
 
       {/* Top-Left Controls (GROUND_WALK, BUTTERFLY_FLY & SPACE_BOUQUET) */}
       {(isGroundWalk || isButterflyFly || isSpaceBouquet) && !isTransitioning && (
-        <div className="fixed top-5 left-5 z-30 flex flex-wrap items-center gap-2.5">
+        <div className="fixed top-3 left-3 z-30 flex max-w-[calc(100vw-165px)] flex-wrap items-center gap-1.5 sm:top-5 sm:left-5 sm:max-w-none sm:gap-2.5">
           {(isGroundWalk || isSpaceBouquet) && (
             <button
               type="button"
               onClick={handleBackToOrbit}
-              className="flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/60 px-4 py-2 text-xs font-medium tracking-wide text-sky-100 shadow-lg backdrop-blur-md transition hover:border-sky-300/45 hover:bg-slate-900/75 active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-sky-100 shadow-lg backdrop-blur-md transition hover:border-sky-300/45 hover:bg-slate-900/75 active:scale-95 cursor-pointer sm:gap-2 sm:px-4 sm:py-2 sm:text-xs"
             >
               <span aria-hidden="true">←</span>
               <span>Back to Orbit</span>
@@ -237,13 +257,22 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleButterflyPOV}
-              className="flex items-center gap-2 rounded-full border border-cyan-300/35 bg-slate-950/65 px-4 py-2 text-xs font-medium tracking-wide text-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.2)] backdrop-blur-md transition hover:border-cyan-300/65 hover:bg-slate-900/80 active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full border border-cyan-300/35 bg-slate-950/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.2)] backdrop-blur-md transition hover:border-cyan-300/65 hover:bg-slate-900/80 active:scale-95 cursor-pointer sm:gap-2 sm:px-4 sm:py-2 sm:text-xs"
             >
               <span aria-hidden="true">🦋</span>
               <span>
-                {isButterflyFly ? 'Switch to Walk POV' : 'Switch to Butterfly POV'}
+                {isButterflyFly ? 'Walk POV' : 'Butterfly POV'}
               </span>
             </button>
+          )}
+
+          {!isSpaceBouquet && (
+            <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/65 px-3 py-1.5 text-[11px] font-medium tracking-wide text-amber-100 shadow-lg backdrop-blur-md sm:px-3.5 sm:py-2 sm:text-xs">
+              <span aria-hidden="true">
+                {timeHour >= 6 && timeHour < 18.5 ? '☀️' : '🌙'}
+              </span>
+              <span>{formatHour24(timeHour)}</span>
+            </div>
           )}
         </div>
       )}
@@ -289,10 +318,10 @@ export default function App() {
         !isTransitioning &&
         !selectedFlower &&
         !activeFriend && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-            <div className="rounded-full border border-white/10 bg-slate-950/50 px-4 py-1.5 text-xs tracking-wide text-slate-300/85 backdrop-blur-md">
+          <div className="pointer-events-none fixed inset-x-0 bottom-5 flex justify-end px-4 sm:bottom-6 sm:justify-center">
+            <div className="max-w-[62vw] rounded-full border border-white/10 bg-slate-950/55 px-3.5 py-1.5 text-center text-[11px] tracking-wide text-slate-300/90 backdrop-blur-md sm:max-w-none sm:px-4 sm:text-xs">
               {isTouchDevice
-                ? 'Joystick to walk · Drag to look · Tap a flower'
+                ? 'Drag to look · Tap a flower'
                 : 'WASD / Arrows to walk · Drag to look · Click a flower'}
             </div>
           </div>
@@ -300,10 +329,10 @@ export default function App() {
 
       {/* BUTTERFLY_FLY Mode Hint */}
       {isButterflyFly && !isTransitioning && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center px-4">
-          <div className="rounded-full border border-cyan-300/20 bg-slate-950/55 px-4 py-1.5 text-xs tracking-wide text-cyan-100/90 backdrop-blur-md">
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 flex justify-end px-4 sm:bottom-6 sm:justify-center">
+          <div className="max-w-[62vw] rounded-full border border-cyan-300/20 bg-slate-950/55 px-3.5 py-1.5 text-center text-[11px] tracking-wide text-cyan-100/90 backdrop-blur-md sm:max-w-none sm:px-4 sm:text-xs">
             {isTouchDevice
-              ? 'Joystick to steer & speed · Drag screen to turn & look'
+              ? 'Drag screen to steer & look'
               : 'A/D or Drag to steer · W/S to adjust speed · Butterfly POV'}
           </div>
         </div>

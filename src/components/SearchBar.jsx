@@ -11,20 +11,20 @@ export default function SearchBar({ onSearch, notFound }) {
   };
 
   return (
-    <div className="fixed top-5 right-5 z-30 flex flex-col items-end">
+    <div className="fixed top-3 right-3 z-40 flex flex-col items-end sm:top-5 sm:right-5">
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/65 px-3.5 py-1.5 shadow-lg backdrop-blur-md transition focus-within:border-sky-300/55 focus-within:shadow-[0_0_20px_rgba(86,200,255,0.25)]"
+        className="flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1.5 shadow-lg backdrop-blur-md transition focus-within:border-sky-300/55 focus-within:shadow-[0_0_20px_rgba(86,200,255,0.25)] sm:gap-1.5 sm:px-3.5"
       >
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search flower or name..."
+          placeholder="Search..."
           autoComplete="off"
           spellCheck={false}
           aria-label="Search flower or friend name"
-          className="w-40 bg-transparent text-xs text-white placeholder-slate-400 outline-none sm:w-48"
+          className="w-24 bg-transparent text-xs text-white placeholder-slate-400 outline-none sm:w-48"
         />
         <button
           type="submit"

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAMERA_STATES, EARTH_RADIUS } from '../utils/constants';
+import { QUALITY } from '../utils/deviceTier';
 import { createStylizedEarthTexture, getSurfaceRadius } from '../utils/earthTexture';
 import FlowerField from './FlowerField';
 import GrassField from './GrassField';
@@ -18,10 +19,17 @@ export default function Earth({
   const earthGroupRef = useRef(null);
   const [hovered, setHovered] = useState(false);
 
-  const earthTexture = useMemo(() => createStylizedEarthTexture(1024, 512), []);
+  const earthTexture = useMemo(
+    () => createStylizedEarthTexture(QUALITY.earthTexWidth, QUALITY.earthTexHeight),
+    []
+  );
 
   const earthGeometry = useMemo(() => {
-    const geo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 96);
+    const geo = new THREE.SphereGeometry(
+      EARTH_RADIUS,
+      QUALITY.earthSegments,
+      QUALITY.earthSegments
+    );
     const pos = geo.getAttribute('position');
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
@@ -127,7 +135,9 @@ export default function Earth({
       {/* Soft Inner Rim Atmosphere (Space/Orbit only, hidden when landed) */}
       {showAtmosphere && (
         <mesh scale={1.03} raycast={() => null}>
-          <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+          <sphereGeometry
+            args={[EARTH_RADIUS, QUALITY.atmosphereSegments, QUALITY.atmosphereSegments]}
+          />
           <shaderMaterial
             transparent
             depthWrite={false}
@@ -161,7 +171,9 @@ export default function Earth({
       {/* Outer Glowing Atmosphere Halo (Space/Orbit only, hidden when landed) */}
       {showAtmosphere && (
         <mesh scale={1.16} raycast={() => null}>
-          <sphereGeometry args={[EARTH_RADIUS, 64, 64]} />
+          <sphereGeometry
+            args={[EARTH_RADIUS, QUALITY.atmosphereSegments, QUALITY.atmosphereSegments]}
+          />
           <shaderMaterial
             side={THREE.BackSide}
             transparent

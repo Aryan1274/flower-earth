@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { QUALITY } from '../utils/deviceTier';
 import { getSurfaceRadius } from '../utils/earthTexture';
 
-const TUFT_COUNT = 65000;
+const TUFT_COUNT = QUALITY.globeGrassCount;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -23,24 +24,23 @@ function mulberry32(seed) {
  */
 function createGrassTuftGeometry() {
   const blades = [];
-  const bladeConfigs = [
-    { angle: 0.0, lean: 0.055, height: 0.36, width: 0.022, offset: 0.0 },
-    { angle: 0.85, lean: 0.075, height: 0.31, width: 0.019, offset: 0.018 },
-    { angle: 1.75, lean: 0.065, height: 0.39, width: 0.021, offset: 0.015 },
-    { angle: 2.6, lean: 0.08, height: 0.28, width: 0.018, offset: 0.02 },
-    { angle: 3.45, lean: 0.06, height: 0.34, width: 0.019, offset: 0.014 },
-    { angle: 4.3, lean: 0.075, height: 0.3, width: 0.018, offset: 0.017 },
-    { angle: 5.15, lean: 0.068, height: 0.37, width: 0.021, offset: 0.018 },
-    { angle: 5.9, lean: 0.062, height: 0.27, width: 0.018, offset: 0.012 },
+  const allConfigs = [
+    { angle: 0.0, lean: 0.055, height: 0.36, width: 0.024, offset: 0.0 },
+    { angle: 0.85, lean: 0.075, height: 0.31, width: 0.021, offset: 0.018 },
+    { angle: 1.75, lean: 0.065, height: 0.39, width: 0.023, offset: 0.015 },
+    { angle: 2.6, lean: 0.08, height: 0.28, width: 0.02, offset: 0.02 },
+    { angle: 3.45, lean: 0.06, height: 0.34, width: 0.021, offset: 0.014 },
+    { angle: 4.3, lean: 0.075, height: 0.3, width: 0.02, offset: 0.017 },
   ];
+  const bladeConfigs = allConfigs.slice(0, QUALITY.globeGrassBlades);
 
   const rootColor = new THREE.Color('#3b5f2a');
   const midColor = new THREE.Color('#97c95c');
   const tipColor = new THREE.Color('#eef7b2');
 
   for (const cfg of bladeConfigs) {
-    // 3-segment tapered curved blade (6 triangles)
-    const segs = 3;
+    // 2-segment tapered curved blade (saves 33% triangles with identical silhouette)
+    const segs = 2;
     const positions = [];
     const colors = [];
 
@@ -151,7 +151,8 @@ export default function GrassField() {
       spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
       alignQuat.multiply(spinQuat);
 
-      const widthScale = 1.15 + rand() * 0.85;
+      const widthBoost = QUALITY.isMobile ? 1.38 : 1.0;
+      const widthScale = (1.15 + rand() * 0.85) * widthBoost;
       const heightScale = 0.85 + rand() * 0.8;
       scaleVec.set(widthScale, heightScale, widthScale);
 

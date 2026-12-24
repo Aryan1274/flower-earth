@@ -1,8 +1,9 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { QUALITY } from '../utils/deviceTier';
 
-const STAR_COUNT = 2600;
+const STAR_COUNT = QUALITY.starCount;
 
 export default function Starfield() {
   const materialRef = useRef(null);
@@ -49,7 +50,7 @@ export default function Starfield() {
 
     const uni = {
       uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, QUALITY.isMobile ? 1.25 : 2) },
     };
 
     return { geometry: geo, uniforms: uni };

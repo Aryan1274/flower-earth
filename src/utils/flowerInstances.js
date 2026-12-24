@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { FLOWERS_DATA } from '../data/flowersData';
 import { FRIENDS_DATA } from '../data/friendsData';
+import { QUALITY } from './deviceTier';
 import { getSurfaceRadius } from './earthTexture';
 import { getArchetypeTileUV } from './flowerAtlas';
 
-const CANDIDATE_COUNT = 28000;
-const MIN_ANGULAR_DIST = 0.021; // Balanced, breathable density (~18,000 flowers across R=22)
+const CANDIDATE_COUNT = QUALITY.globeFlowerCandidates;
+const MIN_ANGULAR_DIST = QUALITY.isMobile ? 0.028 : 0.021; // Adaptive density for mobile 4GB RAM
 const FRIEND_CLEARING_COS = Math.cos(0.055); // ~1.2 units clear grassy radius around dedicated flowers
 
 function mulberry32(seed) {
@@ -169,7 +170,8 @@ export function generateMixedFlowerInstances() {
     spinQuat.setFromAxisAngle(up, rand() * Math.PI * 2);
     alignQuat.multiply(spinQuat);
 
-    const s = (1.05 + rand() * 0.65) * (variety.scale || 1.0);
+    const sizeBoost = QUALITY.isMobile ? 1.15 : 1.0;
+    const s = (1.05 + rand() * 0.65) * (variety.scale || 1.0) * sizeBoost;
     scaleVec.set(s, s * (0.9 + rand() * 0.25), s);
 
     const matrix = new THREE.Matrix4().compose(posVec, alignQuat, scaleVec);

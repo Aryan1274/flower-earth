@@ -22,11 +22,14 @@ import { BOUQUET_CAMERA_POS, BOUQUET_CAMERA_TARGET } from './SpaceBouquet';
 export default function CameraRig({
   cameraState,
   isTransitioning,
+  useFlatWorld,
   joystickRef,
   povStateRef,
   flyTarget,
   onTriggerGroundWalk,
   onTransitionComplete,
+  onSetFlatWorld,
+  onSetMistOpacity,
 }) {
   const { camera, gl } = useThree();
   const controlsRef = useRef(null);
@@ -123,11 +126,11 @@ export default function CameraRig({
       if (cameraState === CAMERA_STATES.BUTTERFLY_FLY) {
         const pov = povStateRef?.current;
         if (!pov) return;
-        scratch.current.quat.setFromAxisAngle(pov.normal, -dx * sensitivity);
+        const upAxis = new THREE.Vector3(0, 1, 0);
+        scratch.current.quat.setFromAxisAngle(upAxis, -dx * sensitivity);
         pov.forward.applyQuaternion(scratch.current.quat);
-        pov.forward
-          .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
-          .normalize();
+        pov.forward.y = 0;
+        pov.forward.normalize();
         butterflyPitchRef.current = THREE.MathUtils.clamp(
           butterflyPitchRef.current - dy * sensitivity,
           -0.65,
@@ -136,13 +139,16 @@ export default function CameraRig({
         return;
       }
 
-      const normal = playerNormalRef.current;
       const forward = playerForwardRef.current;
 
-      // Yaw around local surface normal
-      scratch.current.quat.setFromAxisAngle(normal, -dx * sensitivity);
+      // Yaw around world Y axis on flat garden ground
+      scratch.current.quat.setFromAxisAngle(
+        scratch.current.rotAxis.set(0, 1, 0),
+        -dx * sensitivity
+      );
       forward.applyQuaternion(scratch.current.quat);
-      forward.addScaledVector(normal, -forward.dot(normal)).normalize();
+      forward.y = 0;
+      forward.normalize();
 
       // Clamped pitch
       pitchRef.current = THREE.MathUtils.clamp(
@@ -172,10 +178,40 @@ export default function CameraRig({
     };
   }, [gl, cameraState, isTransitioning]);
 
-  // Search fly-to-flower GSAP transition (works from any camera state)
+  // Search fly-to-flower GSAP transition
   useEffect(() => {
     if (!flyTarget || flyTarget.key === lastFlyKeyRef.current) return;
     lastFlyKeyRef.current = flyTarget.key;
+
+    // If already in FlatGardenWorld, glide smoothly without returning to round Earth
+    if (useFlatWorld) {
+      const anim = { mist: 0 };
+      let swapped = false;
+      const tween = gsap.to(anim, {
+        mist: 1,
+        duration: 0.75,
+        ease: 'sine.inOut',
+        onUpdate: () => {
+          const veil = Math.sin(anim.mist * Math.PI);
+          onSetMistOpacity?.(veil * 0.85);
+          if (anim.mist >= 0.5 && !swapped) {
+            swapped = true;
+            camera.position.set(0, GROUND_EYE_HEIGHT, 0);
+            camera.up.set(0, 1, 0);
+            playerNormalRef.current.set(0, 1, 0);
+            playerForwardRef.current.set(0, 0, -1);
+            pitchRef.current = 0.02;
+            camera.lookAt(0, GROUND_EYE_HEIGHT, -1);
+          }
+        },
+        onComplete: () => {
+          onSetMistOpacity?.(0);
+          prevStateRef.current = CAMERA_STATES.GROUND_WALK;
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
 
     const startPos = camera.position.clone();
     const startUp = camera.up.clone().normalize();
@@ -214,32 +250,51 @@ export default function CameraRig({
     const curPos = new THREE.Vector3();
     const curUp = new THREE.Vector3();
     const curTarget = new THREE.Vector3();
+    let enteredFlat = false;
 
     const tween = gsap.to(anim, {
       t: 1,
-      duration: 1.8,
+      duration: 1.65,
       ease: 'power3.inOut',
       onUpdate: () => {
         const t = anim.t;
-        curPos.lerpVectors(startPos, endPos, t);
-        curUp.copy(startUp).lerp(endNormal, t).normalize();
-        curTarget.lerpVectors(startTarget, endTarget, t);
+        // Soft atmospheric mist peak around t=0.72 so Earth -> FlatGarden swap is invisible
+        if (t > 0.45 && t < 0.72) {
+          onSetMistOpacity?.((t - 0.45) / 0.27);
+        } else if (t >= 0.72) {
+          if (!enteredFlat) {
+            enteredFlat = true;
+            onSetFlatWorld?.(true);
+            camera.position.set(0, GROUND_EYE_HEIGHT, 0);
+            camera.up.set(0, 1, 0);
+            playerNormalRef.current.set(0, 1, 0);
+            playerForwardRef.current.set(0, 0, -1);
+            pitchRef.current = 0.04;
+            camera.lookAt(0, GROUND_EYE_HEIGHT, -1);
+          }
+          onSetMistOpacity?.(Math.max(0, 1 - (t - 0.72) / 0.28));
+        }
 
-        camera.position.copy(curPos);
-        camera.up.copy(curUp);
-        camera.lookAt(curTarget);
+        if (!enteredFlat) {
+          curPos.lerpVectors(startPos, endPos, t);
+          curUp.copy(startUp).lerp(endNormal, t).normalize();
+          curTarget.lerpVectors(startTarget, endTarget, t);
+
+          camera.position.copy(curPos);
+          camera.up.copy(curUp);
+          camera.lookAt(curTarget);
+        }
       },
       onComplete: () => {
-        playerNormalRef.current.copy(endNormal);
-        playerForwardRef.current.copy(endForward);
-        pitchRef.current = -0.06;
+        onSetMistOpacity?.(0);
+        onSetFlatWorld?.(true);
         prevStateRef.current = CAMERA_STATES.GROUND_WALK;
         onTransitionComplete?.();
       },
     });
 
     return () => tween.kill();
-  }, [flyTarget, camera, onTransitionComplete]);
+  }, [flyTarget, camera, useFlatWorld, onTransitionComplete, onSetFlatWorld, onSetMistOpacity]);
 
   // Camera state transitions with GSAP
   useEffect(() => {
@@ -270,7 +325,7 @@ export default function CameraRig({
       return () => tween.kill();
     }
 
-    // 2. ORBIT -> GROUND_WALK (smooth landing onto spherical surface)
+    // 2. ORBIT -> GROUND_WALK (smooth atmospheric landing into FlatGardenWorld)
     if (prevState === CAMERA_STATES.ORBIT && cameraState === CAMERA_STATES.GROUND_WALK) {
       const startPos = camera.position.clone();
       const startUp = camera.up.clone().normalize();
@@ -280,7 +335,6 @@ export default function CameraRig({
       const landSurfaceR = getSurfaceRadius(landingNormal.x, landingNormal.y, landingNormal.z);
       const endPos = landingNormal.clone().multiplyScalar(landSurfaceR + GROUND_EYE_HEIGHT);
 
-      // Derive tangent forward from camera's current view direction or world up
       const camForward = new THREE.Vector3();
       camera.getWorldDirection(camForward);
       const tangentForward = camForward
@@ -302,54 +356,7 @@ export default function CameraRig({
       const curPos = new THREE.Vector3();
       const curUp = new THREE.Vector3();
       const curTarget = new THREE.Vector3();
-
-      const tween = gsap.to(anim, {
-        t: 1,
-        duration: 1.35,
-        ease: 'power3.inOut',
-        onUpdate: () => {
-          const t = anim.t;
-          curPos.lerpVectors(startPos, endPos, t);
-          curUp.copy(startUp).lerp(landingNormal, t).normalize();
-          curTarget.lerpVectors(startTarget, endTarget, t);
-
-          camera.position.copy(curPos);
-          camera.up.copy(curUp);
-          camera.lookAt(curTarget);
-        },
-        onComplete: () => {
-          playerNormalRef.current.copy(landingNormal);
-          playerForwardRef.current.copy(tangentForward);
-          pitchRef.current = 0.04;
-          onTransitionComplete?.();
-        },
-      });
-      return () => tween.kill();
-    }
-
-    // 3. GROUND_WALK -> ORBIT (Back to Orbit zoom out)
-    if (prevState === CAMERA_STATES.GROUND_WALK && cameraState === CAMERA_STATES.ORBIT) {
-      const startPos = camera.position.clone();
-      const startUp = camera.up.clone().normalize();
-      const camDir = new THREE.Vector3();
-      camera.getWorldDirection(camDir);
-      const startTarget = startPos.clone().add(camDir);
-
-      const normal = playerNormalRef.current.clone().normalize();
-      const endPos = normal.multiplyScalar(ORBIT_DEFAULT_RADIUS);
-      const endUp = new THREE.Vector3(0, 1, 0);
-      const endTarget = new THREE.Vector3(0, 0, 0);
-
-      // Avoid degenerate up vector near exact poles when returning to Orbit
-      if (Math.abs(endPos.clone().normalize().y) > 0.98) {
-        endPos.z += 1.2;
-        endPos.normalize().multiplyScalar(ORBIT_DEFAULT_RADIUS);
-      }
-
-      const anim = { t: 0 };
-      const curPos = new THREE.Vector3();
-      const curUp = new THREE.Vector3();
-      const curTarget = new THREE.Vector3();
+      let enteredFlat = false;
 
       const tween = gsap.to(anim, {
         t: 1,
@@ -357,15 +364,88 @@ export default function CameraRig({
         ease: 'power3.inOut',
         onUpdate: () => {
           const t = anim.t;
-          curPos.lerpVectors(startPos, endPos, t);
-          curUp.copy(startUp).lerp(endUp, t).normalize();
-          curTarget.lerpVectors(startTarget, endTarget, t);
+          if (t > 0.42 && t < 0.7) {
+            onSetMistOpacity?.((t - 0.42) / 0.28);
+          } else if (t >= 0.7) {
+            if (!enteredFlat) {
+              enteredFlat = true;
+              onSetFlatWorld?.(true);
+              playerNormalRef.current.set(0, 1, 0);
+              playerForwardRef.current.set(0, 0, -1);
+              camera.position.set(0, GROUND_EYE_HEIGHT, 0);
+              camera.up.set(0, 1, 0);
+              pitchRef.current = 0.04;
+              camera.lookAt(0, GROUND_EYE_HEIGHT, -1);
+            }
+            onSetMistOpacity?.(Math.max(0, 1 - (t - 0.7) / 0.3));
+          }
 
-          camera.position.copy(curPos);
-          camera.up.copy(curUp);
-          camera.lookAt(curTarget);
+          if (!enteredFlat) {
+            curPos.lerpVectors(startPos, endPos, t);
+            curUp.copy(startUp).lerp(landingNormal, t).normalize();
+            curTarget.lerpVectors(startTarget, endTarget, t);
+
+            camera.position.copy(curPos);
+            camera.up.copy(curUp);
+            camera.lookAt(curTarget);
+          }
         },
         onComplete: () => {
+          onSetMistOpacity?.(0);
+          onSetFlatWorld?.(true);
+          onTransitionComplete?.();
+        },
+      });
+      return () => tween.kill();
+    }
+
+    // 3. GROUND_WALK -> ORBIT (Back to Orbit zoom out with atmospheric mist)
+    if (prevState === CAMERA_STATES.GROUND_WALK && cameraState === CAMERA_STATES.ORBIT) {
+      const startPos = new THREE.Vector3(0, EARTH_RADIUS + GROUND_EYE_HEIGHT, 0.5);
+      const startUp = new THREE.Vector3(0, 1, 0);
+      const startTarget = new THREE.Vector3(0, EARTH_RADIUS + GROUND_EYE_HEIGHT, -2);
+
+      const endPos = new THREE.Vector3(...ORBIT_CAMERA_POS);
+      const endUp = new THREE.Vector3(0, 1, 0);
+      const endTarget = new THREE.Vector3(0, 0, 0);
+
+      const anim = { t: 0 };
+      const curPos = new THREE.Vector3();
+      const curUp = new THREE.Vector3();
+      const curTarget = new THREE.Vector3();
+      let exitedFlat = false;
+
+      const tween = gsap.to(anim, {
+        t: 1,
+        duration: 1.45,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          const t = anim.t;
+          if (t < 0.25) {
+            onSetMistOpacity?.(t / 0.25);
+          } else {
+            if (!exitedFlat) {
+              exitedFlat = true;
+              onSetFlatWorld?.(false);
+            }
+            if (t < 0.52) {
+              onSetMistOpacity?.(Math.max(0, 1 - (t - 0.25) / 0.27));
+            } else {
+              onSetMistOpacity?.(0);
+            }
+            const mt = (t - 0.25) / 0.75;
+            curPos.lerpVectors(startPos, endPos, mt);
+            curUp.copy(startUp).lerp(endUp, mt).normalize();
+            curTarget.lerpVectors(startTarget, endTarget, mt);
+
+            camera.position.copy(curPos);
+            camera.up.copy(curUp);
+            camera.lookAt(curTarget);
+          }
+        },
+        onComplete: () => {
+          onSetMistOpacity?.(0);
+          onSetFlatWorld?.(false);
           camera.up.set(0, 1, 0);
           camera.lookAt(0, 0, 0);
           if (controlsRef.current) {
@@ -378,44 +458,44 @@ export default function CameraRig({
       return () => tween.kill();
     }
 
-    // 4. GROUND_WALK -> BUTTERFLY_FLY (attach to flying butterfly)
+    // 4. GROUND_WALK -> BUTTERFLY_FLY (smooth lift-off inside FlatGardenWorld)
     if (
       prevState === CAMERA_STATES.GROUND_WALK &&
       cameraState === CAMERA_STATES.BUTTERFLY_FLY
     ) {
       const startPos = camera.position.clone();
-      const startUp = camera.up.clone().normalize();
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
       const startTarget = startPos.clone().add(camDir);
 
+      const pov = povStateRef?.current;
+      if (pov) {
+        pov.normal.set(0, 1, 0);
+        const flatFwd = new THREE.Vector3(camDir.x, 0, camDir.z);
+        if (flatFwd.lengthSq() > 0.001) pov.forward.copy(flatFwd.normalize());
+        pov.position.set(startPos.x, BUTTERFLY_POV_ALTITUDE, startPos.z);
+      }
+
+      const endPos = new THREE.Vector3(startPos.x, BUTTERFLY_POV_ALTITUDE + 0.16, startPos.z);
+      const endTarget = endPos
+        .clone()
+        .add(pov ? pov.forward : new THREE.Vector3(0, 0, -1))
+        .add(new THREE.Vector3(0, -0.14, 0));
+
       const anim = { t: 0 };
       const curPos = new THREE.Vector3();
-      const curUp = new THREE.Vector3();
       const curTarget = new THREE.Vector3();
-      const targetPos = new THREE.Vector3();
-      const targetLook = new THREE.Vector3();
 
       const tween = gsap.to(anim, {
         t: 1,
-        duration: 1.25,
-        ease: 'power3.inOut',
+        duration: 0.9,
+        ease: 'power2.inOut',
         onUpdate: () => {
-          const pov = povStateRef?.current;
-          if (!pov) return;
           const t = anim.t;
-          targetPos.copy(pov.position).addScaledVector(pov.normal, 0.07);
-          targetLook
-            .copy(targetPos)
-            .add(pov.forward)
-            .addScaledVector(pov.normal, -0.14);
-
-          curPos.lerpVectors(startPos, targetPos, t);
-          curUp.copy(startUp).lerp(pov.normal, t).normalize();
-          curTarget.lerpVectors(startTarget, targetLook, t);
-
+          curPos.lerpVectors(startPos, endPos, t);
+          curTarget.lerpVectors(startTarget, endTarget, t);
           camera.position.copy(curPos);
-          camera.up.copy(curUp);
+          camera.up.set(0, 1, 0);
           camera.lookAt(curTarget);
         },
         onComplete: () => {
@@ -426,25 +506,24 @@ export default function CameraRig({
       return () => tween.kill();
     }
 
-    // 5. BUTTERFLY_FLY -> GROUND_WALK (return to ground beneath butterfly)
+    // 5. BUTTERFLY_FLY -> GROUND_WALK (return to flat ground beneath butterfly)
     if (
       prevState === CAMERA_STATES.BUTTERFLY_FLY &&
       cameraState === CAMERA_STATES.GROUND_WALK
     ) {
       const startPos = camera.position.clone();
-      const startUp = camera.up.clone().normalize();
+      const startUp = new THREE.Vector3(0, 1, 0);
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
       const startTarget = startPos.clone().add(camDir);
 
       const pov = povStateRef?.current;
-      const landNormal = pov ? pov.normal.clone().normalize() : startPos.clone().normalize();
+      const landNormal = new THREE.Vector3(0, 1, 0);
       const landForward = pov
-        ? pov.forward.clone().addScaledVector(landNormal, -pov.forward.dot(landNormal)).normalize()
-        : playerForwardRef.current.clone();
+        ? new THREE.Vector3(pov.forward.x, 0, pov.forward.z).normalize()
+        : new THREE.Vector3(0, 0, -1);
 
-      const landSurfaceR = getSurfaceRadius(landNormal.x, landNormal.y, landNormal.z);
-      const endPos = landNormal.clone().multiplyScalar(landSurfaceR + GROUND_EYE_HEIGHT);
+      const endPos = new THREE.Vector3(startPos.x, GROUND_EYE_HEIGHT, startPos.z);
       const endTarget = endPos.clone().add(landForward);
 
       const anim = { t: 0 };
@@ -478,6 +557,8 @@ export default function CameraRig({
 
     // 6. ANY STATE -> SPACE_BOUQUET (Left: Earth, Right: GitHub Repo Flowers + Message)
     if (cameraState === CAMERA_STATES.SPACE_BOUQUET) {
+      onSetFlatWorld?.(false);
+      onSetMistOpacity?.(0);
       const startPos = camera.position.clone();
       const startUp = camera.up.clone().normalize();
       const camDir = new THREE.Vector3();
@@ -554,7 +635,7 @@ export default function CameraRig({
       });
       return () => tween.kill();
     }
-  }, [cameraState, camera, povStateRef, onTransitionComplete]);
+  }, [cameraState, camera, povStateRef, onTransitionComplete, onSetFlatWorld, onSetMistOpacity]);
 
   // Frame loop: detect close zoom in ORBIT, or handle spherical walking / butterfly POV
   useFrame(({ clock }, delta) => {
@@ -579,48 +660,41 @@ export default function CameraRig({
       }
 
       const dt = Math.min(delta, 0.05);
-      const { right, rotAxis, quat, lookDir, lookTarget } = scratch.current;
+      const { right, quat, lookDir, lookTarget } = scratch.current;
+      const upAxis = pov.normal.set(0, 1, 0);
 
-      // Steer butterfly left/right around local surface normal
+      // Steer butterfly left/right around world Y
       if (Math.abs(steerInput) > 0.01) {
         const turnSpeed = 1.9;
-        quat.setFromAxisAngle(pov.normal, -steerInput * turnSpeed * dt);
+        quat.setFromAxisAngle(upAxis, -steerInput * turnSpeed * dt);
         pov.forward.applyQuaternion(quat);
-        pov.forward
-          .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
-          .normalize();
+        pov.forward.y = 0;
+        pov.forward.normalize();
       }
 
-      // Cruise forward continuously above the flower canopy; W/S adjusts speed
-      const baseSpeed = 1.25;
+      // Cruise forward across infinite flat garden; W/S adjusts speed
+      const baseSpeed = 2.6;
       const speed = THREE.MathUtils.clamp(
-        baseSpeed + throttleInput * 0.95,
-        0.35,
-        2.6
+        baseSpeed + throttleInput * 1.8,
+        0.7,
+        5.2
       );
-      const angle = (speed * dt) / EARTH_RADIUS;
-
-      rotAxis.crossVectors(pov.normal, pov.forward).normalize();
-      quat.setFromAxisAngle(rotAxis, angle);
-
-      pov.normal.applyQuaternion(quat).normalize();
-      pov.forward.applyQuaternion(quat);
-      pov.forward
-        .addScaledVector(pov.normal, -pov.forward.dot(pov.normal))
-        .normalize();
+      pov.position.x += pov.forward.x * speed * dt;
+      pov.position.z += pov.forward.z * speed * dt;
 
       const t = clock.getElapsedTime();
       const butterflyAltitude = BUTTERFLY_POV_ALTITUDE + Math.sin(t * 3.2) * 0.055;
-      const bSurfaceR = getSurfaceRadius(pov.normal.x, pov.normal.y, pov.normal.z);
-      pov.position.copy(pov.normal).multiplyScalar(bSurfaceR + butterflyAltitude);
+      pov.position.y = butterflyAltitude;
 
       const flutterBob = Math.sin(t * 5.2) * 0.02;
-      camera.position
-        .copy(pov.position)
-        .addScaledVector(pov.normal, 0.16 + flutterBob);
-      camera.up.copy(pov.normal);
+      camera.position.set(
+        pov.position.x,
+        pov.position.y + 0.16 + flutterBob,
+        pov.position.z
+      );
+      camera.up.set(0, 1, 0);
 
-      right.crossVectors(pov.forward, pov.normal).normalize();
+      right.crossVectors(pov.forward, upAxis).normalize();
       quat.setFromAxisAngle(right, butterflyPitchRef.current);
       lookDir.copy(pov.forward).applyQuaternion(quat);
       lookTarget.copy(camera.position).add(lookDir);
@@ -650,11 +724,14 @@ export default function CameraRig({
         forwardInput += joystickRef.current.y;
       }
 
-      const normal = playerNormalRef.current;
       const forward = playerForwardRef.current;
-      const { right, moveDir, rotAxis, quat, lookDir, lookTarget } = scratch.current;
+      forward.y = 0;
+      if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
+      forward.normalize();
 
-      right.crossVectors(forward, normal).normalize();
+      const { right, moveDir, quat, lookDir, lookTarget } = scratch.current;
+      const upAxis = playerNormalRef.current.set(0, 1, 0);
+      right.crossVectors(forward, upAxis).normalize();
 
       if (Math.abs(forwardInput) > 0.01 || Math.abs(strafeInput) > 0.01) {
         moveDir
@@ -666,21 +743,14 @@ export default function CameraRig({
         if (mag > 0.01) {
           moveDir.normalize();
           const dt = Math.min(delta, 0.05);
-          const angle = (GROUND_WALK_SPEED * mag * dt) / EARTH_RADIUS;
-
-          rotAxis.crossVectors(normal, moveDir).normalize();
-          quat.setFromAxisAngle(rotAxis, angle);
-
-          normal.applyQuaternion(quat).normalize();
-          forward.applyQuaternion(quat);
-          forward.addScaledVector(normal, -forward.dot(normal)).normalize();
-          right.crossVectors(forward, normal).normalize();
+          const walkSpeed = GROUND_WALK_SPEED * 1.35;
+          camera.position.x += moveDir.x * walkSpeed * mag * dt;
+          camera.position.z += moveDir.z * walkSpeed * mag * dt;
         }
       }
 
-      const gSurfaceR = getSurfaceRadius(normal.x, normal.y, normal.z);
-      camera.position.copy(normal).multiplyScalar(gSurfaceR + GROUND_EYE_HEIGHT);
-      camera.up.copy(normal);
+      camera.position.y = GROUND_EYE_HEIGHT;
+      camera.up.set(0, 1, 0);
 
       quat.setFromAxisAngle(right, pitchRef.current);
       lookDir.copy(forward).applyQuaternion(quat);

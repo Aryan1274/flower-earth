@@ -3,10 +3,11 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import atlasMeta from '../data/gardenAtlas.json';
+import { QUALITY } from '../utils/deviceTier';
 import { getSurfaceRadius } from '../utils/earthTexture';
 import { getFriendClearingNormals } from '../utils/flowerInstances';
 
-const SPRITE_COUNT = 8000;
+const SPRITE_COUNT = QUALITY.globeSpriteCount;
 const CLEARING_COS = Math.cos(0.055);
 
 function mulberry32(seed) {
@@ -41,7 +42,7 @@ export default function GardenSprites() {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = 4;
+    texture.anisotropy = QUALITY.anisotropy;
     texture.needsUpdate = true;
   }, [texture]);
 
@@ -103,10 +104,11 @@ export default function GardenSprites() {
 
       const sp = sprites[Math.floor(rand() * sprites.length)];
       const aspect = sp.w / sp.h;
+      const sizeBoost = QUALITY.isMobile ? 1.18 : 1.0;
       const baseH =
-        sp.kind === 'head'
+        (sp.kind === 'head'
           ? 0.42 + rand() * 0.22
-          : 0.68 + rand() * 0.42;
+          : 0.68 + rand() * 0.42) * sizeBoost;
       scaleVec.set(baseH * aspect, baseH, baseH * aspect);
 
       mats.push(new THREE.Matrix4().compose(pos, alignQuat, scaleVec));

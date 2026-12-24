@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BUTTERFLY_MIN_ALTITUDE, EARTH_RADIUS } from '../utils/constants';
+import { QUALITY } from '../utils/deviceTier';
 import { getSurfaceRadius } from '../utils/earthTexture';
 
-const BUTTERFLY_COUNT = 95;
+const BUTTERFLY_COUNT = QUALITY.globeButterflyCount;
 const WING_COLORS = ['#67e8f9', '#f472b6', '#c084fc', '#fde047', '#7dd3fc'];
 
 function createButterflyWingGeometry() {
